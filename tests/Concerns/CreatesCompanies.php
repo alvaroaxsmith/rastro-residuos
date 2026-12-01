@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Tests\Concerns;
 
 use App\Application\Partner\RegisterPartner;
+use App\Application\Vehicle\RegisterVehicle;
+use App\Domain\Emission\Fuel;
+use App\Domain\Emission\VehicleType;
 use App\Domain\Partner\Cnpj;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRepository;
 use App\Domain\Partner\PartnerRole;
+use App\Domain\Shared\Actor;
+use App\Domain\Vehicle\Vehicle;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -21,6 +26,12 @@ trait CreatesCompanies
 
         return $partners->findByCnpj(Cnpj::fromString($cnpj))
             ?? $this->app->make(RegisterPartner::class)->handle($name, $cnpj, $role, $hazardousLicense);
+    }
+
+    protected function vehicleOf(Partner $transporter, string $plate = 'ABC1234', VehicleType $type = VehicleType::Carreta): Vehicle
+    {
+        return $this->app->make(RegisterVehicle::class)
+            ->handle(new Actor($transporter->id, 'usuario-de-teste'), $plate, $type, Fuel::Diesel);
     }
 
     protected function userOf(Partner $company, ?string $email = null, string $password = 'senha-de-teste-123'): UserModel
