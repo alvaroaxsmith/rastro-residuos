@@ -6,6 +6,9 @@ namespace App\Application\Report;
 
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Partner\PartnerRepository;
+use App\Domain\Partner\PartnerRole;
+use App\Domain\Shared\ActionNotAllowedException;
+use App\Domain\Shared\Actor;
 use DateTimeImmutable;
 
 final readonly class EmissionsByGenerator
@@ -16,11 +19,15 @@ final readonly class EmissionsByGenerator
     ) {}
 
     /** @return list<array{generator_id: string, generator: string, manifests: int, weight_kg: float, kg_co2e: float, wtt_kg_co2e: float, ttw_kg_co2e: float}> */
-    public function handle(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function handle(Actor $by, DateTimeImmutable $from, DateTimeImmutable $to): array
     {
+        if ($this->partners->findById($by->partnerId)?->role !== PartnerRole::Generator) {
+            throw ActionNotAllowedException::because('O relatório de emissões é do gerador.');
+        }
+
         $rows = [];
 
-        foreach ($this->manifests->receivedBetween($from, $to) as $manifest) {
+        foreach ($this->manifests->receivedBetween($from, $to, $by->partnerId) as $manifest) {
             $key = $manifest->generatorId;
             $rows[$key] ??= [
                 'generator_id' => $key,

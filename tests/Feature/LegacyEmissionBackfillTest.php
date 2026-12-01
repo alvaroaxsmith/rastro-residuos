@@ -70,7 +70,6 @@ class LegacyEmissionBackfillTest extends TestCase
         $this->actingAsCompany($generator);
 
         return $this->postJson('/api/manifests', [
-            'generator_id' => $generator->id,
             'transporter_id' => $this->company('T', '11444777000161', PartnerRole::Transporter)->id,
             'receiver_id' => $this->company('R', '12345678000195', PartnerRole::Receiver)->id,
             'distance_km' => 150,

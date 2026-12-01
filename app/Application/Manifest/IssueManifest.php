@@ -13,6 +13,9 @@ use App\Domain\Manifest\WasteClass;
 use App\Domain\Manifest\WasteItem;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRepository;
+use App\Domain\Partner\PartnerRole;
+use App\Domain\Shared\ActionNotAllowedException;
+use App\Domain\Shared\Actor;
 
 final readonly class IssueManifest
 {
@@ -25,18 +28,25 @@ final readonly class IssueManifest
 
     /** @param  array<int, array{ibama_code: string, description: string, class: string, quantity_kg: float|int|string}>  $items */
     public function handle(
-        string $generatorId,
+        Actor $by,
         string $transporterId,
         string $receiverId,
         array $items,
         float $distanceKm,
     ): Manifest {
+        $generator = $this->partner($by->partnerId);
+
+        if ($generator->role !== PartnerRole::Generator) {
+            throw ActionNotAllowedException::because('Só empresas geradoras emitem MTR.');
+        }
+
         $now = $this->clock->now();
 
         $manifest = Manifest::issue(
+            by: $by,
             id: $this->ids->generate(),
             number: $this->manifests->nextNumber((int) $now->format('Y')),
-            generator: $this->partner($generatorId),
+            generator: $generator,
             transporter: $this->partner($transporterId),
             receiver: $this->partner($receiverId),
             items: array_map(fn (array $i) => new WasteItem(

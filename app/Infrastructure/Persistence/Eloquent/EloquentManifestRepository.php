@@ -91,10 +91,11 @@ final class EloquentManifestRepository implements ManifestRepository
             ->all();
     }
 
-    public function receivedBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function receivedBetween(DateTimeImmutable $from, DateTimeImmutable $to, string $generatorId): array
     {
         return ManifestModel::query()
             ->with(['items', 'emissionFactor'])
+            ->where('generator_id', $generatorId)
             ->where('status', ManifestStatus::Received->value)
             ->whereBetween('received_at', [$from, $to])
             ->get()

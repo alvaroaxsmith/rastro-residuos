@@ -36,9 +36,17 @@ trait CreatesCompanies
 
     protected function actingAsCompany(Partner $company): UserModel
     {
+        $this->app['auth']->forgetGuards();
         $user = $this->userOf($company);
         Sanctum::actingAs($user);
 
         return $user;
+    }
+
+    protected function as(Partner $company): static
+    {
+        $this->actingAsCompany($company);
+
+        return $this;
     }
 }

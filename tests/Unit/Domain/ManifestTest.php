@@ -17,6 +17,8 @@ use App\Domain\Manifest\WasteItem;
 use App\Domain\Partner\Cnpj;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
+use App\Domain\Shared\ActionNotAllowedException;
+use App\Domain\Shared\Actor;
 use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
@@ -50,7 +52,7 @@ class ManifestTest extends TestCase
     {
         $mtr = $this->issue();
         $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'abc-1d23');
-        $mtr->receive($this->t0->modify('+5 hours'), 1180.0);
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+5 hours'), 1180.0);
 
         $this->assertSame(ManifestStatus::Received, $mtr->status());
         $this->assertSame('ABC1D23', $mtr->vehiclePlate());
@@ -67,7 +69,7 @@ class ManifestTest extends TestCase
         $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
         $mtr->releaseEvents();
 
-        $mtr->receive($this->t0->modify('+2 hours'), 1000.0, tolerance: 0.05);
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+2 hours'), 1000.0, tolerance: 0.05);
 
         $received = $mtr->releaseEvents()[0];
         $this->assertTrue($received->payload['divergencia_acima_do_limite']);
@@ -80,7 +82,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         $this->expectException(InvalidTransitionException::class);
-        $mtr->receive($this->t0->modify('+1 hour'), 1200.0);
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+1 hour'), 1200.0);
     }
 
     #[Test]
@@ -90,7 +92,7 @@ class ManifestTest extends TestCase
         $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
 
         $this->expectException(InvalidTransitionException::class);
-        $mtr->cancel($this->t0->modify('+2 hours'), 'Cliente desistiu da coleta');
+        $mtr->cancel($this->generatorActor(), $this->t0->modify('+2 hours'), 'Cliente desistiu da coleta');
     }
 
     #[Test]
@@ -100,7 +102,7 @@ class ManifestTest extends TestCase
         $this->dispatch($mtr, $this->t0->modify('+2 hours'), 'ABC1234');
 
         try {
-            $mtr->receive($this->t0->modify('+1 hour'), 1200.0);
+            $mtr->receive($this->receiverActor(), $this->t0->modify('+1 hour'), 1200.0);
             $this->fail('Deveria rejeitar recebimento anterior ao despacho');
         } catch (DomainRuleViolationException) {
             $this->assertSame(ManifestStatus::InTransit, $mtr->status());
@@ -114,6 +116,7 @@ class ManifestTest extends TestCase
         $this->expectExceptionMessageMatches('/licença para resíduos perigosos/');
 
         Manifest::issue(
+            $this->generatorActor(),
             'id-1', '2026-000001',
             $this->partner(PartnerRole::Generator),
             $this->partner(PartnerRole::Transporter, licensed: false),
@@ -130,6 +133,7 @@ class ManifestTest extends TestCase
         $this->expectException(DomainRuleViolationException::class);
 
         Manifest::issue(
+            $this->generatorActor(),
             'id-1', '2026-000001',
             $this->partner(PartnerRole::Transporter),
             $this->partner(PartnerRole::Transporter),
@@ -154,7 +158,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         $this->expectException(DomainRuleViolationException::class);
-        $mtr->cancel($this->t0, 'erro');
+        $mtr->cancel($this->generatorActor(), $this->t0, 'erro');
     }
 
     #[Test]
@@ -185,7 +189,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         $this->expectException(DomainRuleViolationException::class);
-        $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Toco, $this->carretaFactor());
+        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Toco, $this->carretaFactor());
     }
 
     #[Test]
@@ -194,7 +198,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         $this->expectException(DomainRuleViolationException::class);
-        $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Carreta, $this->carretaFactor(validFrom: '2027-01-01'));
+        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Carreta, $this->carretaFactor(validFrom: '2027-01-01'));
     }
 
     #[Test]
@@ -222,7 +226,7 @@ class ManifestTest extends TestCase
         $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
         $mtr->releaseEvents();
 
-        $mtr->receive($this->t0->modify('+5 hours'), 1180.0);
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+5 hours'), 1180.0);
 
         $this->assertTrue($mtr->emissionsAreFinal());
         $this->assertSame(13.454, $mtr->transportEmissions()?->totalKgCo2e());
@@ -248,9 +252,96 @@ class ManifestTest extends TestCase
         $this->assertSame(3.0, $mtr->transportEmissions()?->totalKgCo2e());
     }
 
+    #[Test]
+    public function so_o_gerador_emite_em_nome_proprio(): void
+    {
+        $this->expectException(ActionNotAllowedException::class);
+
+        Manifest::issue(
+            new Actor('outra-empresa-id', 'u-outro'),
+            'id-1', '2026-000001',
+            $this->partner(PartnerRole::Generator),
+            $this->partner(PartnerRole::Transporter),
+            $this->partner(PartnerRole::Receiver),
+            [$this->paper()],
+            50,
+            $this->t0,
+        );
+    }
+
+    #[Test]
+    public function so_o_transportador_do_mtr_despacha(): void
+    {
+        $mtr = $this->issue();
+
+        try {
+            $mtr->dispatch($this->generatorActor(), $this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+            $this->fail('o gerador não pode despachar');
+        } catch (ActionNotAllowedException) {
+            $this->assertSame(ManifestStatus::Issued, $mtr->status());
+        }
+    }
+
+    #[Test]
+    public function so_o_destinador_do_mtr_recebe(): void
+    {
+        $mtr = $this->issue();
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+
+        $this->expectException(ActionNotAllowedException::class);
+        $mtr->receive($this->transporterActor(), $this->t0->modify('+2 hours'), 1200.0);
+    }
+
+    #[Test]
+    public function so_o_gerador_do_mtr_cancela(): void
+    {
+        $mtr = $this->issue();
+
+        $this->expectException(ActionNotAllowedException::class);
+        $mtr->cancel($this->receiverActor(), $this->t0, 'Destinador não aceita a carga');
+    }
+
+    #[Test]
+    public function participam_do_mtr_o_gerador_o_transportador_e_o_destinador(): void
+    {
+        $mtr = $this->issue();
+
+        $this->assertTrue($mtr->hasParticipant('gerador-id'));
+        $this->assertTrue($mtr->hasParticipant('transportador-id'));
+        $this->assertTrue($mtr->hasParticipant('destinador-id'));
+        $this->assertFalse($mtr->hasParticipant('outra-empresa-id'));
+    }
+
+    #[Test]
+    public function cada_evento_registra_quem_agiu(): void
+    {
+        $mtr = $this->issue();
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+2 hours'), 1200.0);
+
+        $actors = array_map(fn ($e) => $e->actor, $mtr->releaseEvents());
+
+        $this->assertEquals([$this->generatorActor(), $this->transporterActor(), $this->receiverActor()], $actors);
+    }
+
+    private function generatorActor(): Actor
+    {
+        return new Actor('gerador-id', 'u-gerador');
+    }
+
+    private function transporterActor(): Actor
+    {
+        return new Actor('transportador-id', 'u-transportador');
+    }
+
+    private function receiverActor(): Actor
+    {
+        return new Actor('destinador-id', 'u-destinador');
+    }
+
     private function dispatch(Manifest $mtr, DateTimeImmutable $at, string $plate): void
     {
-        $mtr->dispatch($at, $plate, VehicleType::Carreta, $this->carretaFactor());
+        $mtr->dispatch($this->transporterActor(), $at, $plate, VehicleType::Carreta, $this->carretaFactor());
     }
 
     private function carretaFactor(string $validFrom = '2025-01-01'): EmissionFactor
@@ -271,6 +362,7 @@ class ManifestTest extends TestCase
     private function issue(): Manifest
     {
         return Manifest::issue(
+            $this->generatorActor(),
             'id-1',
             '2026-000001',
             $this->partner(PartnerRole::Generator),

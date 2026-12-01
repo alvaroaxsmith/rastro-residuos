@@ -15,7 +15,6 @@ class StoreManifestRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'generator_id' => ['required', 'uuid'],
             'transporter_id' => ['required', 'uuid'],
             'receiver_id' => ['required', 'uuid'],
             'distance_km' => ['required', 'numeric', 'gt:0'],

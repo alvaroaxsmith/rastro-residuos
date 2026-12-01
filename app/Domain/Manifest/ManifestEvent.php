@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Manifest;
 
+use App\Domain\Shared\Actor;
 use DateTimeImmutable;
 
 final readonly class ManifestEvent
@@ -21,5 +22,6 @@ final readonly class ManifestEvent
         public string $type,
         public DateTimeImmutable $occurredAt,
         public array $payload = [],
+        public ?Actor $actor = null,
     ) {}
 }

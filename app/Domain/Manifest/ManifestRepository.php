@@ -18,5 +18,5 @@ interface ManifestRepository
     public function history(string $manifestId): array;
 
     /** @return Manifest[] */
-    public function receivedBetween(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function receivedBetween(DateTimeImmutable $from, DateTimeImmutable $to, string $generatorId): array;
 }

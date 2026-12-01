@@ -9,6 +9,8 @@ use App\Domain\Emission\TransportEmissions;
 use App\Domain\Emission\VehicleType;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
+use App\Domain\Shared\ActionNotAllowedException;
+use App\Domain\Shared\Actor;
 use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 
@@ -40,6 +42,7 @@ final class Manifest
 
     /** @param WasteItem[] $items */
     public static function issue(
+        Actor $by,
         string $id,
         string $number,
         Partner $generator,
@@ -52,6 +55,10 @@ final class Manifest
         $generator->mustHaveRole(PartnerRole::Generator);
         $transporter->mustHaveRole(PartnerRole::Transporter);
         $receiver->mustHaveRole(PartnerRole::Receiver);
+
+        if ($by->partnerId !== $generator->id) {
+            throw ActionNotAllowedException::because('Só o próprio gerador pode emitir o MTR.');
+        }
 
         if ($items === []) {
             throw new DomainRuleViolationException('O MTR precisa de pelo menos um resíduo.');
@@ -89,7 +96,7 @@ final class Manifest
             'numero' => $number,
             'peso_total_kg' => $manifest->totalWeightKg(),
             'contem_perigosos' => $hasHazardous,
-        ]);
+        ], $by);
 
         return $manifest;
     }
@@ -122,11 +129,14 @@ final class Manifest
     }
 
     public function dispatch(
+        Actor $by,
         DateTimeImmutable $at,
         string $vehiclePlate,
         VehicleType $vehicleType,
         EmissionFactor $emissionFactor,
     ): void {
+        $this->mustBe($by, $this->transporterId, 'Só o transportador do MTR pode despachá-lo.');
+
         $plate = strtoupper(str_replace(['-', ' '], '', $vehiclePlate));
 
         if (! preg_match('/^[A-Z]{3}\d[A-Z0-9]\d{2}$/', $plate)) {
@@ -163,11 +173,13 @@ final class Manifest
                 'wtt_kg_co2e_por_tkm' => $emissionFactor->wttKgCo2ePerTkm,
                 'ttw_kg_co2e_por_tkm' => $emissionFactor->ttwKgCo2ePerTkm,
             ],
-        ]);
+        ], $by);
     }
 
-    public function receive(DateTimeImmutable $at, float $receivedWeightKg, float $tolerance = 0.05): void
+    public function receive(Actor $by, DateTimeImmutable $at, float $receivedWeightKg, float $tolerance = 0.05): void
     {
+        $this->mustBe($by, $this->receiverId, 'Só o destinador do MTR pode registrar o recebimento.');
+
         if ($receivedWeightKg <= 0) {
             throw new DomainRuleViolationException('O peso recebido deve ser maior que zero.');
         }
@@ -198,11 +210,13 @@ final class Manifest
             ];
         }
 
-        $this->record(ManifestEvent::RECEIVED, $at, $payload);
+        $this->record(ManifestEvent::RECEIVED, $at, $payload, $by);
     }
 
-    public function cancel(DateTimeImmutable $at, string $reason): void
+    public function cancel(Actor $by, DateTimeImmutable $at, string $reason): void
     {
+        $this->mustBe($by, $this->generatorId, 'Só o gerador do MTR pode cancelá-lo.');
+
         if (mb_strlen(trim($reason)) < 10) {
             throw new DomainRuleViolationException('Informe o motivo do cancelamento (mínimo de 10 caracteres).');
         }
@@ -210,7 +224,7 @@ final class Manifest
         $this->transitionTo(ManifestStatus::Cancelled);
         $this->cancellationReason = trim($reason);
 
-        $this->record(ManifestEvent::CANCELLED, $at, ['motivo' => $this->cancellationReason]);
+        $this->record(ManifestEvent::CANCELLED, $at, ['motivo' => $this->cancellationReason], $by);
     }
 
     public function totalWeightKg(): float
@@ -290,6 +304,18 @@ final class Manifest
         return $events;
     }
 
+    public function hasParticipant(string $partnerId): bool
+    {
+        return in_array($partnerId, [$this->generatorId, $this->transporterId, $this->receiverId], true);
+    }
+
+    private function mustBe(Actor $by, string $partnerId, string $reason): void
+    {
+        if ($by->partnerId !== $partnerId) {
+            throw ActionNotAllowedException::because($reason);
+        }
+    }
+
     private function guardTransition(ManifestStatus $next): void
     {
         if (! $this->status->canTransitionTo($next)) {
@@ -304,8 +330,8 @@ final class Manifest
     }
 
     /** @param array<string, mixed> $payload */
-    private function record(string $type, DateTimeImmutable $at, array $payload): void
+    private function record(string $type, DateTimeImmutable $at, array $payload, Actor $by): void
     {
-        $this->pendingEvents[] = new ManifestEvent($type, $at, $payload);
+        $this->pendingEvents[] = new ManifestEvent($type, $at, $payload, $by);
     }
 }
