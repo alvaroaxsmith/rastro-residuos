@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Eloquent;
 
 use App\Domain\Emission\TransportEmissions;
-use App\Domain\Emission\VehicleType;
+use App\Domain\Manifest\Dispatch;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestChangedConcurrentlyException;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Manifest\ManifestStatus;
+use App\Domain\Manifest\Receipt;
 use App\Domain\Manifest\WasteClass;
 use App\Domain\Manifest\WasteItem;
 use App\Domain\Shared\Actor;
@@ -152,19 +153,23 @@ final class EloquentManifestRepository implements ManifestRepository
             distanceKm: $model->distance_km,
             issuedAt: $model->issued_at,
             status: ManifestStatus::from($model->status),
-            dispatchedAt: $model->dispatched_at,
-            vehiclePlate: $model->vehicle_plate,
-            receivedAt: $model->received_at,
-            receivedWeightKg: $model->received_weight_kg,
-            cancellationReason: $model->cancellation_reason,
-            vehicleType: $model->vehicle_type !== null ? VehicleType::from($model->vehicle_type) : null,
-            emissionFactor: $model->emissionFactor !== null
-                ? EloquentEmissionFactorRepository::toDomain($model->emissionFactor)
-                : null,
-            transportEmissions: $model->emissions_wtt_kg_co2e !== null && $model->emissions_ttw_kg_co2e !== null
-                ? new TransportEmissions($model->emissions_wtt_kg_co2e, $model->emissions_ttw_kg_co2e)
-                : null,
             version: $model->version,
+            dispatch: $model->dispatched_at !== null && $model->vehicle_plate !== null && $model->emissionFactor !== null
+                ? new Dispatch(
+                    $model->dispatched_at,
+                    $model->vehicle_plate,
+                    EloquentEmissionFactorRepository::toDomain($model->emissionFactor),
+                )
+                : null,
+            receipt: $model->received_at !== null && $model->received_weight_kg !== null
+                && $model->emissions_wtt_kg_co2e !== null && $model->emissions_ttw_kg_co2e !== null
+                ? new Receipt(
+                    $model->received_at,
+                    $model->received_weight_kg,
+                    new TransportEmissions($model->emissions_wtt_kg_co2e, $model->emissions_ttw_kg_co2e),
+                )
+                : null,
+            cancellationReason: $model->cancellation_reason,
         );
     }
 }

@@ -8,11 +8,14 @@ use App\Domain\Emission\EmissionFactor;
 use App\Domain\Emission\Fuel;
 use App\Domain\Emission\TransportEmissions;
 use App\Domain\Emission\VehicleType;
+use App\Domain\Manifest\Dispatch;
+use App\Domain\Manifest\InconsistentManifestStateException;
 use App\Domain\Manifest\InvalidTransitionException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestStatus;
 use App\Domain\Manifest\ManifestTransition;
+use App\Domain\Manifest\Receipt;
 use App\Domain\Manifest\WasteClass;
 use App\Domain\Manifest\WasteItem;
 use App\Domain\Partner\Cnpj;
@@ -22,6 +25,7 @@ use App\Domain\Shared\ActionNotAllowedException;
 use App\Domain\Shared\Actor;
 use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -240,17 +244,43 @@ class ManifestTest extends TestCase
     #[Test]
     public function mtr_reconstituido_mantem_as_emissoes_congeladas(): void
     {
-        $mtr = Manifest::reconstitute(
-            'id-1', '2026-000001', 'g', 't', 'r', [$this->paper()], 120.0, $this->t0,
+        $mtr = $this->reconstitute(
             ManifestStatus::Received,
-            dispatchedAt: $this->t0, vehiclePlate: 'ABC1234', receivedAt: $this->t0, receivedWeightKg: 1000.0,
-            cancellationReason: null,
-            vehicleType: VehicleType::Carreta,
-            emissionFactor: $this->carretaFactor(),
-            transportEmissions: new TransportEmissions(1.0, 2.0),
+            new Dispatch($this->t0, 'ABC1234', $this->carretaFactor()),
+            new Receipt($this->t0, 1000.0, new TransportEmissions(1.0, 2.0)),
         );
 
         $this->assertSame(3.0, $mtr->transportEmissions()?->totalKgCo2e());
+        $this->assertSame(VehicleType::Carreta, $mtr->vehicleType());
+    }
+
+    /** @return array<string, array{ManifestStatus, bool, bool, ?string}> */
+    public static function estadosInconsistentes(): array
+    {
+        return [
+            'emitido com despacho' => [ManifestStatus::Issued, true, false, null],
+            'em transporte sem despacho' => [ManifestStatus::InTransit, false, false, null],
+            'em transporte com recebimento' => [ManifestStatus::InTransit, true, true, null],
+            'recebido sem recebimento' => [ManifestStatus::Received, true, false, null],
+            'recebido sem despacho' => [ManifestStatus::Received, false, true, null],
+            'cancelado sem motivo' => [ManifestStatus::Cancelled, false, false, null],
+            'cancelado depois do despacho' => [ManifestStatus::Cancelled, true, false, 'Coleta remarcada pelo cliente'],
+            'emitido com motivo de cancelamento' => [ManifestStatus::Issued, false, false, 'Coleta remarcada pelo cliente'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('estadosInconsistentes')]
+    public function reconstituicao_recusa_status_que_contradiz_os_dados(ManifestStatus $status, bool $dispatched, bool $received, ?string $reason): void
+    {
+        $this->expectException(InconsistentManifestStateException::class);
+
+        $this->reconstitute(
+            $status,
+            $dispatched ? new Dispatch($this->t0, 'ABC1234', $this->carretaFactor()) : null,
+            $received ? new Receipt($this->t0, 1000.0, new TransportEmissions(1.0, 2.0)) : null,
+            $reason,
+        );
     }
 
     #[Test]
@@ -437,6 +467,14 @@ class ManifestTest extends TestCase
             [$this->paper(), new WasteItem('17 02 03', 'Plástico', WasteClass::NonInertNonHazardous, 200)],
             120.0,
             $this->t0,
+        );
+    }
+
+    private function reconstitute(ManifestStatus $status, ?Dispatch $dispatch = null, ?Receipt $receipt = null, ?string $cancellationReason = null): Manifest
+    {
+        return Manifest::reconstitute(
+            'id-1', '2026-000001', 'g', 't', 'r', [$this->paper()], 120.0, $this->t0,
+            $status, 3, $dispatch, $receipt, $cancellationReason,
         );
     }
 

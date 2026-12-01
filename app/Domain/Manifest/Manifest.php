@@ -30,15 +30,10 @@ final class Manifest
         public readonly float $distanceKm,
         public readonly DateTimeImmutable $issuedAt,
         private ManifestStatus $status,
-        private ?DateTimeImmutable $dispatchedAt = null,
-        private ?string $vehiclePlate = null,
-        private ?DateTimeImmutable $receivedAt = null,
-        private ?float $receivedWeightKg = null,
-        private ?string $cancellationReason = null,
-        private ?VehicleType $vehicleType = null,
-        private ?EmissionFactor $emissionFactor = null,
-        private ?TransportEmissions $transportEmissions = null,
         private int $version = 0,
+        private ?Dispatch $dispatch = null,
+        private ?Receipt $receipt = null,
+        private ?string $cancellationReason = null,
     ) {}
 
     /** @param WasteItem[] $items */
@@ -102,7 +97,7 @@ final class Manifest
         return $manifest;
     }
 
-    /** @param  WasteItem[]  $items */
+    /** @param WasteItem[] $items */
     public static function reconstitute(
         string $id,
         string $number,
@@ -113,20 +108,25 @@ final class Manifest
         float $distanceKm,
         DateTimeImmutable $issuedAt,
         ManifestStatus $status,
-        ?DateTimeImmutable $dispatchedAt,
-        ?string $vehiclePlate,
-        ?DateTimeImmutable $receivedAt,
-        ?float $receivedWeightKg,
+        int $version,
+        ?Dispatch $dispatch,
+        ?Receipt $receipt,
         ?string $cancellationReason,
-        ?VehicleType $vehicleType = null,
-        ?EmissionFactor $emissionFactor = null,
-        ?TransportEmissions $transportEmissions = null,
-        int $version = 0,
     ): self {
+        $consistent = match ($status) {
+            ManifestStatus::Issued => $dispatch === null && $receipt === null && $cancellationReason === null,
+            ManifestStatus::InTransit => $dispatch !== null && $receipt === null && $cancellationReason === null,
+            ManifestStatus::Received => $dispatch !== null && $receipt !== null && $cancellationReason === null,
+            ManifestStatus::Cancelled => $dispatch === null && $receipt === null && $cancellationReason !== null,
+        };
+
+        if (! $consistent) {
+            throw InconsistentManifestStateException::of($id, $status);
+        }
+
         return new self(
-            $id, $number, $generatorId, $transporterId, $receiverId, $items, $distanceKm,
-            $issuedAt, $status, $dispatchedAt, $vehiclePlate, $receivedAt, $receivedWeightKg, $cancellationReason,
-            $vehicleType, $emissionFactor, $transportEmissions, $version,
+            $id, $number, $generatorId, $transporterId, $receiverId, $items, $distanceKm, $issuedAt,
+            $status, $version, $dispatch, $receipt, $cancellationReason,
         );
     }
 
@@ -157,10 +157,7 @@ final class Manifest
             throw new DomainRuleViolationException('O fator de emissão ainda não estava vigente na data do despacho.');
         }
 
-        $this->dispatchedAt = $at;
-        $this->vehiclePlate = $plate;
-        $this->vehicleType = $vehicleType;
-        $this->emissionFactor = $emissionFactor;
+        $this->dispatch = new Dispatch($at, $plate, $emissionFactor);
 
         $this->complete(ManifestTransition::Dispatch, $by, $at, [
             'placa' => $plate,
@@ -183,30 +180,26 @@ final class Manifest
             throw new DomainRuleViolationException('O peso recebido deve ser maior que zero.');
         }
 
-        if ($this->dispatchedAt !== null && $at < $this->dispatchedAt) {
+        $dispatch = $this->dispatch ?? throw InconsistentManifestStateException::of($this->id, $this->status);
+
+        if ($at < $dispatch->at) {
             throw new DomainRuleViolationException('O recebimento não pode ser anterior ao despacho.');
         }
 
-        $this->receivedAt = $at;
-        $this->receivedWeightKg = $receivedWeightKg;
-
+        $emissions = $dispatch->emissionFactor->emissionsFor($receivedWeightKg, $this->distanceKm);
+        $this->receipt = new Receipt($at, $receivedWeightKg, $emissions);
         $divergence = $this->weightDivergence();
-        $payload = [
+
+        $this->complete(ManifestTransition::Receive, $by, $at, [
             'peso_recebido_kg' => $receivedWeightKg,
             'divergencia_percentual' => round($divergence * 100, 2),
             'divergencia_acima_do_limite' => $divergence > $tolerance,
-        ];
-
-        if ($this->emissionFactor !== null) {
-            $this->transportEmissions = $this->emissionFactor->emissionsFor($receivedWeightKg, $this->distanceKm);
-            $payload['emissoes'] = [
-                'wtt_kg_co2e' => $this->transportEmissions->wttKgCo2e,
-                'ttw_kg_co2e' => $this->transportEmissions->ttwKgCo2e,
-                'total_kg_co2e' => $this->transportEmissions->totalKgCo2e(),
-            ];
-        }
-
-        $this->complete(ManifestTransition::Receive, $by, $at, $payload);
+            'emissoes' => [
+                'wtt_kg_co2e' => $emissions->wttKgCo2e,
+                'ttw_kg_co2e' => $emissions->ttwKgCo2e,
+                'total_kg_co2e' => $emissions->totalKgCo2e(),
+            ],
+        ]);
     }
 
     public function cancel(Actor $by, DateTimeImmutable $at, string $reason): void
@@ -229,11 +222,11 @@ final class Manifest
 
     public function weightDivergence(): float
     {
-        if ($this->receivedWeightKg === null) {
+        if ($this->receipt === null) {
             return 0.0;
         }
 
-        return abs($this->receivedWeightKg - $this->totalWeightKg()) / $this->totalWeightKg();
+        return abs($this->receipt->weightKg - $this->totalWeightKg()) / $this->totalWeightKg();
     }
 
     public function status(): ManifestStatus
@@ -243,22 +236,22 @@ final class Manifest
 
     public function dispatchedAt(): ?DateTimeImmutable
     {
-        return $this->dispatchedAt;
+        return $this->dispatch?->at;
     }
 
     public function vehiclePlate(): ?string
     {
-        return $this->vehiclePlate;
+        return $this->dispatch?->vehiclePlate;
     }
 
     public function receivedAt(): ?DateTimeImmutable
     {
-        return $this->receivedAt;
+        return $this->receipt?->at;
     }
 
     public function receivedWeightKg(): ?float
     {
-        return $this->receivedWeightKg;
+        return $this->receipt?->weightKg;
     }
 
     public function cancellationReason(): ?string
@@ -268,26 +261,23 @@ final class Manifest
 
     public function vehicleType(): ?VehicleType
     {
-        return $this->vehicleType;
+        return $this->dispatch?->emissionFactor->vehicleType;
     }
 
     public function emissionFactor(): ?EmissionFactor
     {
-        return $this->emissionFactor;
+        return $this->dispatch?->emissionFactor;
     }
 
     public function transportEmissions(): ?TransportEmissions
     {
-        if ($this->transportEmissions !== null) {
-            return $this->transportEmissions;
-        }
-
-        return $this->emissionFactor?->emissionsFor($this->totalWeightKg(), $this->distanceKm);
+        return $this->receipt->emissions
+            ?? $this->dispatch?->emissionFactor->emissionsFor($this->totalWeightKg(), $this->distanceKm);
     }
 
     public function emissionsAreFinal(): bool
     {
-        return $this->transportEmissions !== null;
+        return $this->receipt !== null;
     }
 
     /** @return ManifestEvent[] */
