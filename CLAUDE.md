@@ -12,6 +12,9 @@ Este repositório é desenvolvido com apoio de IA. Este arquivo orienta o agente
   domínio não conhece usuários (ADR 0005).
 - Quem pode agir num MTR é regra de domínio: casos de uso recebem um `Actor`
   e carregam o MTR pelo `VisibleManifests` (404 para quem não participa).
+- O ciclo de vida do MTR é a tabela `ManifestTransition` (ADR 0006). Ação nova
+  = caso novo nela + método no `Manifest` que abre com `begin()` e fecha com
+  `complete()`; nada muda no agregado antes do `complete()`.
 - Eventos de auditoria (`manifest_events`) e fatores de emissão (`emission_factors`)
   são append-only. Fonte nova de fatores = linhas novas em
   `database/data/emission-factors.csv`, com outro `source_version` e `valid_from`.

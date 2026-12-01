@@ -50,12 +50,13 @@ gerador ──emite MTR──▶ transportador ──despacha──▶ destinado
 | **WTT e TTW** | As duas parcelas da emissão: **WTT** (*well-to-tank*) é a produção do combustível; **TTW** (*tank-to-wheel*) é o escapamento. O total soma as duas. |
 | **Tipo de veículo** | `vuc`, `toco`, `truck`, `carreta`, `bitrem` ou `rodotrem`. Define qual fator vale para o MTR. |
 
-Um MTR passa por estes status:
+Um MTR passa por estes status. Cada seta é uma ação, e só a empresa indicada
+pode executá-la:
 
 ```
-emitido ──despachar──▶ em_transporte ──receber──▶ recebido
+emitido ──despachar (transportador)──▶ em_transporte ──receber (destinador)──▶ recebido
    │
-   └──cancelar──▶ cancelado        (só enquanto ainda está emitido)
+   └──cancelar (gerador)──▶ cancelado        (só enquanto ainda está emitido)
 ```
 
 ## Como rodar
@@ -171,6 +172,19 @@ MTR=$(curl -s -H "$GERADOR" -X POST "$API/manifests" \
 A resposta (`201`) traz o MTR com `"status": "emitido"`, um número
 sequencial por ano (`"2026-000001"`) e `"transport_emissions": null`: ainda
 não há veículo, então não há como estimar as emissões.
+
+O campo `available_actions` diz o que a empresa que consulta pode fazer
+agora. Para o gerador, só cancelar; para o transportador, despachar:
+
+```bash
+curl -s -H "$GERADOR" "$API/manifests/$MTR" | jq -c '.data.available_actions'
+curl -s -H "$TRANSPORTADOR" "$API/manifests/$MTR" | jq -c '.data.available_actions'
+```
+
+```json
+["cancel"]
+["dispatch"]
+```
 
 **4. Veja os fatores de emissão** de cada tipo de veículo. É o único endpoint
 público, sem token. Uma carreta emite por tonelada-quilômetro bem menos que um
@@ -306,17 +320,26 @@ despacho, traz `status` (`estimada` em transporte, `final` depois do
 recebimento), `kg_co2e`, `wtt_kg_co2e`, `ttw_kg_co2e` e o `factor` usado, com
 fonte, versão e vigência.
 
+`available_actions` lista as ações que a empresa autenticada pode executar no
+status atual (`dispatch`, `receive` ou `cancel`). Use-o para decidir quais
+botões mostrar, em vez de repetir as regras do ciclo de vida no cliente.
+
 ### Erros
 
 | Status | Quando | Corpo |
 |---|---|---|
 | `422` | Formato inválido (campo faltando, tipo errado) | `{"message": "…", "errors": {"campo": ["…"]}}` |
 | `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença, nenhum fator vigente para o veículo…) | `{"message": "…"}` |
-| `409` | Transição de status inválida (ex.: cancelar um MTR recebido) | `{"message": "…"}` |
+| `409` | Transição de status inválida (ex.: cancelar um MTR recebido), ou o MTR mudou por outra ação enquanto esta era processada | `{"message": "…"}` |
 | `404` | MTR inexistente ou de que a empresa não participa; empresa inexistente | `{"message": "…"}` |
 | `403` | O papel da empresa não permite a ação (ex.: o gerador tentando despachar, ou um transportador pedindo o relatório) | `{"message": "…"}` |
 | `401` | Sem token, ou token inválido ou expirado | `{"message": "Não autenticado."}` |
 | `429` | Mais de 5 tentativas de login por minuto | `{"message": "…"}` |
+
+Numa ação sobre o MTR, as verificações seguem esta ordem, e a primeira que
+falha define a resposta: quem age (`403`), depois o status atual (`409`),
+depois os dados enviados (`422`). Cancelar um MTR já recebido responde `409`
+mesmo com o motivo vazio, porque a ação é impossível de qualquer forma.
 
 ### Configuração
 
@@ -352,7 +375,8 @@ Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
 | Cada empresa só atua no papel cadastrado | [`Partner`](app/Domain/Partner/Partner.php) |
 | Resíduo Classe I exige transportador **e** destinador licenciados | [`Manifest::issue`](app/Domain/Manifest/Manifest.php) |
 | Código IBAMA com `*` (perigoso) precisa ser Classe I | [`WasteItem`](app/Domain/Manifest/WasteItem.php) |
-| Só as transições do diagrama de status são permitidas | [`ManifestStatus`](app/Domain/Manifest/ManifestStatus.php) |
+| Só as transições do diagrama de status são permitidas, cada uma pelo seu papel | [`ManifestTransition`](app/Domain/Manifest/ManifestTransition.php) |
+| Duas ações simultâneas no mesmo MTR: só a primeira vale, a outra recebe `409` | [`EloquentManifestRepository::save`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php) |
 | Datas coerentes (não recebe antes de despachar); se uma regra falha, o status não muda | [`Manifest`](app/Domain/Manifest/Manifest.php) |
 | Placa no padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`) | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php) |
 | Divergência de peso acima da tolerância é sinalizada na auditoria | [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
@@ -367,7 +391,8 @@ Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
 app/
 ├── Domain/          PHP puro: entidades, value objects, enums, interfaces
 │   ├── Partner/     Partner, Cnpj, PartnerRole, PartnerRepository
-│   ├── Manifest/    Manifest (agregado), WasteItem, ManifestStatus, eventos
+│   ├── Manifest/    Manifest (agregado), ManifestStatus, ManifestTransition,
+│   │                Dispatch, Receipt, WasteItem, eventos
 │   └── Emission/    EmissionFactor, TransportEmissions, VehicleType, EmissionFactorRepository
 ├── Application/     Casos de uso: RegisterPartner, IssueManifest, DispatchManifest,
 │                    ReceiveManifest, CancelManifest, EmissionsByGenerator
@@ -394,6 +419,7 @@ As decisões e os seus trade-offs estão registrados em ADRs:
 - [ADR 0003](docs/adr/0003-convencoes-de-codigo.md): convenções de código (nomes, `final`/`readonly`, casos de uso, FormRequests, rotas)
 - [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md): fatores de emissão versionados (fonte, tipos de veículo, congelamento)
 - [ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md): autenticação com Sanctum e isolamento por participação no MTR
+- [ADR 0006](docs/adr/0006-ciclo-de-vida-do-mtr.md): ciclo de vida do MTR como máquina de estados, com travamento otimista
 
 ## Qualidade
 
