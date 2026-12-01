@@ -32,11 +32,16 @@ jobs:
           extensions: pdo_mysql, mbstring, intl
           coverage: none
 
+      - name: Diretório de cache do Composer
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
       - name: Cache do Composer
         uses: actions/cache@v6
         with:
-          path: ~/.composer/cache/files
-          key: composer-${{ hashFiles('composer.json') }}
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
 
       - name: Instalar dependências
         run: composer install --no-interaction --prefer-dist --no-progress
