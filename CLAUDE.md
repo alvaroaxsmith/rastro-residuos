@@ -10,6 +10,8 @@ Este repositório é desenvolvido com apoio de IA. Este arquivo orienta o agente
 - Novas dependências externas entram por interface + binding no `AppServiceProvider`.
 - Autenticação (tokens, `/me`) é da camada de entrega e usa o Laravel direto; o
   domínio não conhece usuários (ADR 0005).
+- Quem pode agir num MTR é regra de domínio: casos de uso recebem um `Actor`
+  e carregam o MTR pelo `VisibleManifests` (404 para quem não participa).
 - Eventos de auditoria (`manifest_events`) e fatores de emissão (`emission_factors`)
   são append-only. Fonte nova de fatores = linhas novas em
   `database/data/emission-factors.csv`, com outro `source_version` e `valid_from`.

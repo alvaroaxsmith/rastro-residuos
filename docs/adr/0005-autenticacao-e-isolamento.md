@@ -1,6 +1,6 @@
 # ADR 0005 — Autenticação e isolamento por participação
 
-**Status:** aceito (autenticação implementada; isolamento a seguir)
+**Status:** aceito
 
 ## Contexto
 
@@ -69,11 +69,45 @@ público saiu da API: com ele, qualquer pessoa poderia reivindicar o CNPJ de
 outra empresa. O `GET /api/partners` continua como diretório, para o gerador
 encontrar transportadores e destinadores.
 
+### Isolamento por participação
+
+As regras de quem pode o quê são **regras de domínio**. Cada requisição age como
+um `Actor` (empresa + usuário), resolvido do token pela camada HTTP; os casos
+de uso recebem o ator pronto, e os métodos do `Manifest` o verificam:
+
+| Ação | Quem pode |
+|---|---|
+| Emitir | Empresa com papel `gerador`; ela é o gerador do MTR (o `generator_id` vem do token, não do payload) |
+| Despachar | O transportador do MTR |
+| Receber | O destinador do MTR |
+| Cancelar | O gerador do MTR |
+| Ver o MTR e o histórico | Qualquer uma das três partes |
+| Relatório de emissões | Só geradores, e só sobre os próprios MTRs |
+
+Respostas:
+
+- **`404`** quando a empresa não participa do MTR, nas leituras e nas ações,
+  como se o MTR não existisse. Um `403` revelaria que ele existe.
+- **`403`** quando a empresa participa, mas o papel não permite a ação.
+- O `Manifest::hasParticipant` decide a participação, e o `VisibleManifests` da
+  camada de aplicação aplica a regra em todo caso de uso que carrega um MTR.
+
+### Quem agiu, na trilha de auditoria
+
+Cada evento grava `actor_partner_id` e `actor_user_id`, e o histórico os
+mostra. Para o domínio, o usuário é só um identificador: ele continua sem
+conhecer o Laravel nem a tabela `users`. As colunas não têm chave estrangeira,
+para que a trilha não dependa de mudanças posteriores em usuários e empresas.
+Os eventos anteriores à autenticação ficam com o ator nulo.
+
 ## Consequências
 
 - Toda chamada, exceto login e fatores de emissão, exige token: quebra de
   contrato para quem consumia a API.
+- O payload de emissão perde o `generator_id`; ações pela empresa errada
+  passam a responder `403` ou `404`.
 - Sem cadastro self-service, cada empresa nova depende do operador.
+- Transportador e destinador ainda não têm relatório de emissões (`403`).
 
 ## Próximos passos
 
@@ -83,6 +117,7 @@ encontrar transportadores e destinadores.
   gerador.
 - Tokens com permissões restritas (abilities do Sanctum), como um token só de
   leitura para BI.
+- Relatórios de emissões para transportador e destinador.
 
 ## Fontes
 
