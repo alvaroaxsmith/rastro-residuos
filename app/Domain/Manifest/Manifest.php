@@ -38,6 +38,7 @@ final class Manifest
         private ?VehicleType $vehicleType = null,
         private ?EmissionFactor $emissionFactor = null,
         private ?TransportEmissions $transportEmissions = null,
+        private int $version = 0,
     ) {}
 
     /** @param WasteItem[] $items */
@@ -120,11 +121,12 @@ final class Manifest
         ?VehicleType $vehicleType = null,
         ?EmissionFactor $emissionFactor = null,
         ?TransportEmissions $transportEmissions = null,
+        int $version = 0,
     ): self {
         return new self(
             $id, $number, $generatorId, $transporterId, $receiverId, $items, $distanceKm,
             $issuedAt, $status, $dispatchedAt, $vehiclePlate, $receivedAt, $receivedWeightKg, $cancellationReason,
-            $vehicleType, $emissionFactor, $transportEmissions,
+            $vehicleType, $emissionFactor, $transportEmissions, $version,
         );
     }
 
@@ -304,6 +306,11 @@ final class Manifest
         return $events;
     }
 
+    public function version(): int
+    {
+        return $this->version;
+    }
+
     public function hasParticipant(string $partnerId): bool
     {
         return in_array($partnerId, [$this->generatorId, $this->transporterId, $this->receiverId], true);
@@ -333,5 +340,6 @@ final class Manifest
     private function record(string $type, DateTimeImmutable $at, array $payload, Actor $by): void
     {
         $this->pendingEvents[] = new ManifestEvent($type, $at, $payload, $by);
+        $this->version++;
     }
 }

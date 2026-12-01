@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\InvalidTransitionException;
+use App\Domain\Manifest\ManifestChangedConcurrentlyException;
 use App\Domain\Shared\ActionNotAllowedException;
 use App\Domain\Shared\DomainRuleViolationException;
 use Illuminate\Auth\AuthenticationException;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
             : null);
 
         $exceptions->render(fn (ActionNotAllowedException $e) => response()->json(['message' => $e->getMessage()], 403));
+        $exceptions->render(fn (ManifestChangedConcurrentlyException $e) => response()->json(['message' => $e->getMessage()], 409));
         $exceptions->render(fn (InvalidTransitionException $e) => response()->json(['message' => $e->getMessage()], 409));
         $exceptions->render(fn (DomainRuleViolationException $e) => response()->json(['message' => $e->getMessage()], 422));
         $exceptions->render(fn (NotFoundException $e) => response()->json(['message' => $e->getMessage()], 404));

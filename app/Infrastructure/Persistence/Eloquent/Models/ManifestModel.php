@@ -19,6 +19,7 @@ class ManifestModel extends Model
     protected $guarded = [];
 
     protected $casts = [
+        'version' => 'integer',
         'distance_km' => 'float',
         'received_weight_kg' => 'float',
         'emissions_wtt_kg_co2e' => 'float',

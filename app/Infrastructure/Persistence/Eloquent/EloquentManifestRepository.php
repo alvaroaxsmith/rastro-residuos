@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence\Eloquent;
 use App\Domain\Emission\TransportEmissions;
 use App\Domain\Emission\VehicleType;
 use App\Domain\Manifest\Manifest;
+use App\Domain\Manifest\ManifestChangedConcurrentlyException;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Manifest\ManifestStatus;
@@ -24,39 +25,25 @@ final class EloquentManifestRepository implements ManifestRepository
     public function save(Manifest $manifest): void
     {
         DB::transaction(function () use ($manifest): void {
-            $model = ManifestModel::query()->updateOrCreate(['id' => $manifest->id], [
-                'number' => $manifest->number,
-                'generator_id' => $manifest->generatorId,
-                'transporter_id' => $manifest->transporterId,
-                'receiver_id' => $manifest->receiverId,
-                'status' => $manifest->status()->value,
-                'distance_km' => $manifest->distanceKm,
-                'issued_at' => $manifest->issuedAt,
-                'dispatched_at' => $manifest->dispatchedAt(),
-                'vehicle_plate' => $manifest->vehiclePlate(),
-                'received_at' => $manifest->receivedAt(),
-                'received_weight_kg' => $manifest->receivedWeightKg(),
-                'cancellation_reason' => $manifest->cancellationReason(),
-                'vehicle_type' => $manifest->vehicleType()?->value,
-                'emission_factor_id' => $manifest->emissionFactor()?->id,
+            $events = $manifest->releaseEvents();
+            $expectedVersion = $manifest->version() - count($events);
+            $columns = $this->columns($manifest);
 
-                'emissions_wtt_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->wttKgCo2e : null,
-                'emissions_ttw_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->ttwKgCo2e : null,
-            ]);
+            if ($expectedVersion === 0) {
+                ManifestModel::query()->create(['id' => $manifest->id, ...$columns]);
+                $this->insertItems($manifest);
+            } else {
+                $updated = ManifestModel::query()
+                    ->whereKey($manifest->id)
+                    ->where('version', $expectedVersion)
+                    ->update($columns);
 
-            if ($model->wasRecentlyCreated) {
-                foreach ($manifest->items as $item) {
-                    ManifestItemModel::query()->create([
-                        'manifest_id' => $manifest->id,
-                        'ibama_code' => $item->ibamaCode,
-                        'description' => $item->description,
-                        'waste_class' => $item->class->value,
-                        'quantity_kg' => $item->quantityKg,
-                    ]);
+                if ($updated === 0) {
+                    throw ManifestChangedConcurrentlyException::detected();
                 }
             }
 
-            foreach ($manifest->releaseEvents() as $event) {
+            foreach ($events as $event) {
                 ManifestEventModel::query()->create([
                     'manifest_id' => $manifest->id,
                     'type' => $event->type,
@@ -111,6 +98,43 @@ final class EloquentManifestRepository implements ManifestRepository
             ->all();
     }
 
+    /** @return array<string, mixed> */
+    private function columns(Manifest $manifest): array
+    {
+        return [
+            'number' => $manifest->number,
+            'generator_id' => $manifest->generatorId,
+            'transporter_id' => $manifest->transporterId,
+            'receiver_id' => $manifest->receiverId,
+            'status' => $manifest->status()->value,
+            'version' => $manifest->version(),
+            'distance_km' => $manifest->distanceKm,
+            'issued_at' => $manifest->issuedAt,
+            'dispatched_at' => $manifest->dispatchedAt(),
+            'vehicle_plate' => $manifest->vehiclePlate(),
+            'received_at' => $manifest->receivedAt(),
+            'received_weight_kg' => $manifest->receivedWeightKg(),
+            'cancellation_reason' => $manifest->cancellationReason(),
+            'vehicle_type' => $manifest->vehicleType()?->value,
+            'emission_factor_id' => $manifest->emissionFactor()?->id,
+            'emissions_wtt_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->wttKgCo2e : null,
+            'emissions_ttw_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->ttwKgCo2e : null,
+        ];
+    }
+
+    private function insertItems(Manifest $manifest): void
+    {
+        foreach ($manifest->items as $item) {
+            ManifestItemModel::query()->create([
+                'manifest_id' => $manifest->id,
+                'ibama_code' => $item->ibamaCode,
+                'description' => $item->description,
+                'waste_class' => $item->class->value,
+                'quantity_kg' => $item->quantityKg,
+            ]);
+        }
+    }
+
     private function toDomain(ManifestModel $model): Manifest
     {
         return Manifest::reconstitute(
@@ -140,6 +164,7 @@ final class EloquentManifestRepository implements ManifestRepository
             transportEmissions: $model->emissions_wtt_kg_co2e !== null && $model->emissions_ttw_kg_co2e !== null
                 ? new TransportEmissions($model->emissions_wtt_kg_co2e, $model->emissions_ttw_kg_co2e)
                 : null,
+            version: $model->version,
         );
     }
 }
