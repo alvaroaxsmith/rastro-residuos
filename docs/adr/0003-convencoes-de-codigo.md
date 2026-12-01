@@ -17,7 +17,7 @@ que possível.
 
 | Artefato | Convenção | Fonte |
 |---|---|---|
-| Classes, enums, interfaces e o arquivo de cada uma | `PascalCase` (`TransportEmissionCalculator.php`) | PSR-1, PSR-4, PER 3.1 |
+| Classes, enums, interfaces e o arquivo de cada uma | `PascalCase` (`EmissionFactor.php`) | PSR-1, PSR-4, PER 3.1 |
 | Diretórios dentro de `app/` | `PascalCase` (`Domain/Manifest`) | PSR-4, Laravel *Directory Structure* |
 | Métodos e propriedades | `camelCase` | PSR-1 |
 | Constantes | `UPPER_SNAKE_CASE` | PSR-1 |
@@ -28,7 +28,7 @@ que possível.
 
 **Kebab-case não se aplica a arquivos de classe.** A PSR-4 exige: *"The file
 name MUST match the case of the terminating class name."* Um arquivo
-`transport-emission-calculator.php` quebraria o autoload do Composer.
+`emission-factor.php` quebraria o autoload do Composer.
 
 Exceções levam o sufixo `Exception` (`NotFoundException`), como no próprio
 Laravel (`ModelNotFoundException`). Interfaces não levam sufixo (`Clock`,

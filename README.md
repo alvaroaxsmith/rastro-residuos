@@ -39,14 +39,16 @@ gerador ──emite MTR──▶ transportador ──despacha──▶ destinado
 |---|---|
 | **MTR** | Manifesto de Transporte de Resíduos: o documento que acompanha uma carga. Tem número (`2026-000001`), itens, partes envolvidas e status. |
 | **Gerador** | Empresa que produz o resíduo e emite o MTR. |
-| **Transportador** | Empresa que leva a carga. Informa a placa do veículo no despacho. |
+| **Transportador** | Empresa que leva a carga. Informa a placa e o tipo do veículo no despacho. |
 | **Destinador** | Empresa que recebe e trata o resíduo (aterro, reciclagem, incineração). Informa o peso recebido. |
 | **Classe do resíduo** | `I` = perigoso; `IIA` = não perigoso, não inerte; `IIB` = não perigoso, inerte. |
 | **Código IBAMA** | Código da Lista Brasileira de Resíduos, no formato `15 01 01`. O asterisco final (`15 01 10*`) marca resíduo perigoso. |
 | **Licença para perigosos** | Transportador e destinador só podem atuar em MTR com resíduo Classe I se tiverem essa licença. |
 | **Divergência de peso** | Diferença entre o peso declarado na emissão e o peso recebido. Acima da tolerância (5% por padrão), fica sinalizada na auditoria. |
 | **Escopo 3** | Emissões indiretas da cadeia de valor; o transporte terceirizado de resíduos entra aqui. |
-| **kg CO2e por t·km** | Fator de emissão: kg de CO2 equivalente emitidos ao levar 1 tonelada por 1 km. |
+| **Fator de emissão** | kg de CO2 equivalente emitidos ao levar 1 tonelada por 1 km (kg CO2e/t·km). Depende do tipo de veículo e vem de uma fonte com versão e vigência. |
+| **WTT e TTW** | As duas parcelas da emissão: **WTT** (*well-to-tank*) é a produção do combustível; **TTW** (*tank-to-wheel*) é o escapamento. O total soma as duas. |
+| **Tipo de veículo** | `vuc`, `toco`, `truck`, `carreta`, `bitrem` ou `rodotrem`. Define qual fator vale para o MTR. |
 
 Um MTR passa por estes status:
 
@@ -74,8 +76,9 @@ docker compose up --build
 ```
 
 A API fica em http://localhost:8000/api. Ao subir, o container roda as
-migrations e cadastra quatro empresas de exemplo (um gerador, um
-transportador e dois destinadores). Subir de novo não duplica esses dados.
+migrations, carrega os fatores de emissão e cadastra quatro empresas de
+exemplo (um gerador, um transportador e dois destinadores). Subir de novo não
+duplica esses dados.
 
 Para parar: `docker compose down`. Para parar **e apagar o banco**:
 `docker compose down -v`.
@@ -123,60 +126,87 @@ MTR=$(curl -s -X POST "$API/manifests" \
 ```
 
 A resposta (`201`) traz o MTR com `"status": "emitido"`, um número
-sequencial por ano (`"2026-000001"`) e a estimativa `"transport_emissions_kg_co2e": 30`
-(2 t × 150 km × 0,1).
+sequencial por ano (`"2026-000001"`) e `"transport_emissions": null`: ainda
+não há veículo, então não há como estimar as emissões.
 
-**3. Despache** informando a placa do veículo (padrão antigo ou Mercosul):
+**3. Veja os fatores de emissão** de cada tipo de veículo. Uma carreta emite
+por tonelada-quilômetro bem menos que um VUC:
+
+```bash
+curl -s "$API/emission-factors" \
+  | jq -c '.data[] | {vehicle_type, wtt_kg_co2e_per_tkm, ttw_kg_co2e_per_tkm, source, source_version}'
+```
+
+```json
+{"vehicle_type":"vuc","wtt_kg_co2e_per_tkm":0.12296,"ttw_kg_co2e_per_tkm":0.52761,"source":"DEFRA","source_version":"2025"}
+{"vehicle_type":"toco","wtt_kg_co2e_per_tkm":0.09246,"ttw_kg_co2e_per_tkm":0.36362,"source":"DEFRA","source_version":"2025"}
+…
+{"vehicle_type":"carreta","wtt_kg_co2e_per_tkm":0.01799,"ttw_kg_co2e_per_tkm":0.07703,"source":"DEFRA","source_version":"2025"}
+…
+```
+
+**4. Despache** informando a placa (padrão antigo ou Mercosul) e o tipo do
+veículo. O MTR guarda o fator vigente hoje, e a API passa a mostrar uma
+estimativa com o peso declarado:
 
 ```bash
 curl -s -X POST "$API/manifests/$MTR/dispatch" \
   -H 'Content-Type: application/json' -H 'Accept: application/json' \
-  -d '{"vehicle_plate": "BRA2E19"}' | jq '.data.status'
-# "em_transporte"
+  -d '{"vehicle_plate": "BRA2E19", "vehicle_type": "carreta"}' \
+  | jq -c '.data | {status, emissions: .transport_emissions | {status, kg_co2e}}'
 ```
 
-**4. Registre o recebimento.** O destinador pesou 1.800 kg, 10% a menos que o
+```json
+{"status":"em_transporte","emissions":{"status":"estimada","kg_co2e":28.506}}
+```
+
+São 2 t × 150 km = 300 t·km, vezes (0,01799 + 0,07703).
+
+**5. Registre o recebimento.** O destinador pesou 1.800 kg, 10% a menos que o
 declarado:
 
 ```bash
 curl -s -X POST "$API/manifests/$MTR/receive" \
   -H 'Content-Type: application/json' -H 'Accept: application/json' \
   -d '{"received_weight_kg": 1800}' \
-  | jq '.data | {status, weight_divergence_pct, transport_emissions_kg_co2e}'
+  | jq -c '.data | {status, weight_divergence_pct, emissions: .transport_emissions | {status, kg_co2e, wtt_kg_co2e, ttw_kg_co2e}}'
 ```
 
 ```json
-{ "status": "recebido", "weight_divergence_pct": 10, "transport_emissions_kg_co2e": 27 }
+{"status":"recebido","weight_divergence_pct":10,"emissions":{"status":"final","kg_co2e":25.655,"wtt_kg_co2e":4.857,"ttw_kg_co2e":20.798}}
 ```
 
-Depois do recebimento, as emissões passam a usar o peso recebido
-(1,8 t × 150 km × 0,1 = 27 kg CO2e).
+No recebimento, as emissões são recalculadas com o peso recebido
+(1,8 t × 150 km = 270 t·km) e **congeladas**: se a tabela de fatores mudar
+depois, este MTR continua com 25,655 kg CO2e.
 
-**5. Consulte a trilha de auditoria.** Cada passo virou um evento, e a
-divergência acima de 5% ficou sinalizada:
+**6. Consulte a trilha de auditoria.** Cada passo virou um evento: o despacho
+registra o fator usado, o recebimento registra as emissões, e a divergência
+acima de 5% ficou sinalizada:
 
 ```bash
-curl -s "$API/manifests/$MTR/history" | jq '.data[] | {type, payload}'
+curl -s "$API/manifests/$MTR/history" | jq -c '.data[] | {type, payload}'
 ```
 
 ```json
-{ "type": "manifesto.emitido",    "payload": { "numero": "2026-000001", "peso_total_kg": 2000, "contem_perigosos": false } }
-{ "type": "manifesto.despachado", "payload": { "placa": "BRA2E19" } }
-{ "type": "manifesto.recebido",   "payload": { "peso_recebido_kg": 1800, "divergencia_percentual": 10, "divergencia_acima_do_limite": true } }
+{"type":"manifesto.emitido","payload":{"numero":"2026-000001","peso_total_kg":2000,"contem_perigosos":false}}
+{"type":"manifesto.despachado","payload":{"fator":{"fonte":"DEFRA","versao":"2025","referencia":"HGV (all diesel) · Articulated (>33t) · Average laden","ttw_kg_co2e_por_tkm":0.07703,"wtt_kg_co2e_por_tkm":0.01799},"placa":"BRA2E19","tipo_veiculo":"carreta"}}
+{"type":"manifesto.recebido","payload":{"emissoes":{"ttw_kg_co2e":20.798,"wtt_kg_co2e":4.857,"total_kg_co2e":25.655},"peso_recebido_kg":1800,"divergencia_percentual":10,"divergencia_acima_do_limite":true}}
 ```
 
-**6. Gere o relatório de emissões** do mês corrente. Entram só os MTRs
-recebidos no período. As datas da API estão em UTC, por isso o `date -u`:
+**7. Gere o relatório de emissões** do mês corrente. Entram só os MTRs
+recebidos no período, com os valores congelados. As datas da API estão em UTC,
+por isso o `date -u`:
 
 ```bash
-curl -s "$API/reports/emissions?from=$(date -u +%Y-%m-01)&to=$(date -u +%F)" | jq '.data'
+curl -s "$API/reports/emissions?from=$(date -u +%Y-%m-01)&to=$(date -u +%F)" | jq -c '.data'
 ```
 
 ```json
-[{ "gerador_id": "…", "gerador": "Indústria Exemplo S.A.", "mtrs": 1, "peso_kg": 1800, "emissoes_kg_co2e": 27 }]
+[{"generator_id":"…","generator":"Indústria Exemplo S.A.","manifests":1,"weight_kg":1800,"kg_co2e":25.655,"wtt_kg_co2e":4.857,"ttw_kg_co2e":20.798}]
 ```
 
-**7. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
+**8. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
 cancelado:
 
 ```bash
@@ -197,23 +227,30 @@ de validação vira um redirecionamento (`302`) em vez de JSON.
 | `GET` | `/api/partners?role=transportador` | | Lista empresas (filtro por papel opcional) |
 | `GET` | `/api/partners/{id}` | | Consulta uma empresa |
 | `POST` | `/api/manifests` | `generator_id`, `transporter_id`, `receiver_id`, `distance_km`, `items[]` | Emite um MTR |
-| `GET` | `/api/manifests/{id}` | | Consulta um MTR, com as emissões estimadas |
-| `POST` | `/api/manifests/{id}/dispatch` | `vehicle_plate` | Despacha |
+| `GET` | `/api/manifests/{id}` | | Consulta um MTR, com as emissões (estimadas ou finais) |
+| `POST` | `/api/manifests/{id}/dispatch` | `vehicle_plate`, `vehicle_type` | Despacha e congela o fator de emissão |
 | `POST` | `/api/manifests/{id}/receive` | `received_weight_kg` | Registra o recebimento |
 | `POST` | `/api/manifests/{id}/cancel` | `reason` (mín. 10 caracteres) | Cancela (só se ainda emitido) |
 | `GET` | `/api/manifests/{id}/history` | | Trilha de auditoria |
-| `GET` | `/api/reports/emissions?from=AAAA-MM-DD&to=AAAA-MM-DD` | | Emissões por gerador no período |
+| `GET` | `/api/reports/emissions?from=AAAA-MM-DD&to=AAAA-MM-DD` | | Emissões por gerador no período (WTT, TTW e total) |
+| `GET` | `/api/emission-factors?at=AAAA-MM-DD` | | Fatores vigentes hoje, ou na data de `at` |
 
 Cada item de `items[]` tem `ibama_code`, `description`, `class` (`I`, `IIA`
 ou `IIB`) e `quantity_kg`. O campo `role` aceita `gerador`, `transportador`
-ou `destinador`.
+ou `destinador`. O campo `vehicle_type` aceita `vuc`, `toco`, `truck`,
+`carreta`, `bitrem` ou `rodotrem`.
+
+No MTR, `transport_emissions` é `null` enquanto ele está emitido. Depois do
+despacho, traz `status` (`estimada` em transporte, `final` depois do
+recebimento), `kg_co2e`, `wtt_kg_co2e`, `ttw_kg_co2e` e o `factor` usado, com
+fonte, versão e vigência.
 
 ### Erros
 
 | Status | Quando | Corpo |
 |---|---|---|
 | `422` | Formato inválido (campo faltando, tipo errado) | `{"message": "…", "errors": {"campo": ["…"]}}` |
-| `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença…) | `{"message": "…"}` |
+| `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença, nenhum fator vigente para o veículo…) | `{"message": "…"}` |
 | `409` | Transição de status inválida (ex.: cancelar um MTR recebido) | `{"message": "…"}` |
 | `404` | MTR ou empresa inexistente | `{"message": "…"}` |
 
@@ -221,8 +258,24 @@ ou `destinador`.
 
 | Variável | Padrão | Efeito |
 |---|---|---|
-| `ESG_TRANSPORT_FACTOR` | `0.1` | Fator de emissão em kg CO2e por t·km. O padrão é **ilustrativo**. |
 | `ESG_WEIGHT_TOLERANCE` | `0.05` | Divergência de peso aceita (5%) antes de sinalizar na auditoria. |
+
+### Fatores de emissão
+
+Os fatores ficam em [`database/data/emission-factors.csv`](database/data/emission-factors.csv)
+e são carregados pelo `EmissionFactorSeeder`. São dados de referência: sem
+eles nenhum MTR pode ser despachado. Por isso, todo deploy precisa rodar
+`php artisan db:seed --class=EmissionFactorSeeder`, que é idempotente.
+
+Os valores vêm do DEFRA 2025 (caminhão a diesel, carga média), a mesma base
+que a ferramenta do Programa Brasileiro GHG Protocol usa. A escolha da fonte,
+o mapeamento dos tipos de veículo e as limitações estão no
+[ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md). Para atualizar a
+fonte, acrescente linhas novas ao CSV com outro `source_version` e
+`valid_from`. Nunca edite as linhas existentes.
+
+Contém informação do setor público licenciada sob a
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
 ## Regras de negócio
 
@@ -238,8 +291,9 @@ Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
 | Datas coerentes (não recebe antes de despachar); se uma regra falha, o status não muda | [`Manifest`](app/Domain/Manifest/Manifest.php) |
 | Placa no padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`) | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php) |
 | Divergência de peso acima da tolerância é sinalizada na auditoria | [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
-| Emissões = toneladas × km × fator; usa o peso recebido quando existe | [`TransportEmissionCalculator`](app/Domain/Manifest/TransportEmissionCalculator.php) |
-| Eventos de auditoria não podem ser alterados nem apagados | [`ManifestEventModel`](app/Infrastructure/Persistence/Eloquent/Models/ManifestEventModel.php) |
+| O despacho congela o fator vigente para o tipo de veículo; sem fator vigente, o despacho é recusado | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php), [`DispatchManifest`](app/Application/Manifest/DispatchManifest.php) |
+| Emissões = toneladas × km × (WTT + TTW), congeladas no recebimento com o peso recebido | [`EmissionFactor`](app/Domain/Emission/EmissionFactor.php), [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
+| Eventos de auditoria e fatores de emissão não podem ser alterados nem apagados | [`ManifestEventModel`](app/Infrastructure/Persistence/Eloquent/Models/ManifestEventModel.php), [`EmissionFactorModel`](app/Infrastructure/Persistence/Eloquent/Models/EmissionFactorModel.php) |
 
 ## Arquitetura
 
@@ -247,7 +301,8 @@ Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
 app/
 ├── Domain/          PHP puro: entidades, value objects, enums, interfaces
 │   ├── Partner/     Partner, Cnpj, PartnerRole, PartnerRepository
-│   └── Manifest/    Manifest (agregado), WasteItem, ManifestStatus, eventos, cálculo de emissões
+│   ├── Manifest/    Manifest (agregado), WasteItem, ManifestStatus, eventos
+│   └── Emission/    EmissionFactor, TransportEmissions, VehicleType, EmissionFactorRepository
 ├── Application/     Casos de uso: RegisterPartner, IssueManifest, DispatchManifest,
 │                    ReceiveManifest, CancelManifest, EmissionsByGenerator
 ├── Infrastructure/  Eloquent (repositórios e modelos), relógio, gerador de UUID
@@ -270,6 +325,7 @@ As decisões e os seus trade-offs estão registrados em ADRs:
 - [ADR 0001](docs/adr/0001-clean-architecture.md): domínio isolado do Laravel
 - [ADR 0002](docs/adr/0002-trilha-de-auditoria.md): trilha de auditoria append-only
 - [ADR 0003](docs/adr/0003-convencoes-de-codigo.md): convenções de código (nomes, `final`/`readonly`, casos de uso, FormRequests, rotas)
+- [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md): fatores de emissão versionados (fonte, tipos de veículo, congelamento)
 
 ## Qualidade
 
@@ -296,12 +352,18 @@ testes contra um MySQL 8.4 real.
 
 - **Numeração do MTR** usa contagem + índice único. Em alta concorrência,
   trocaria por tabela de sequência com `lockForUpdate()`.
-- **Fator de emissão** é único e ilustrativo (`ESG_TRANSPORT_FACTOR`). O
-  próximo passo é uma tabela de fatores por tipo de veículo e combustível,
-  vinda de base oficial.
+- **Fatores de emissão** vêm do DEFRA 2025, do Reino Unido, porque não há
+  fonte brasileira oficial por tipo de veículo. Não há correção para o
+  biodiesel brasileiro (B15), e bitrem e rodotrem usam o fator da carreta, o
+  que os superestima (ver [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md)).
+- **Cadastro de veículos**: o despacho ainda recebe o tipo do veículo a cada
+  vez. Com um cadastro (placa, tipo, combustível) ligado ao transportador,
+  bastaria a placa.
+- **Autenticação e multi-tenant**: saber quem chama a API e isolar os dados
+  por cliente (empresa contratante). O cadastro de veículos e a integração
+  abaixo dependem disso.
 - **Integração com órgãos ambientais** (SINIR, sistemas estaduais): publicar
   os eventos via outbox + fila para enviar de forma assíncrona e com retry.
-- **Multi-tenant**: isolar dados por cliente (empresa contratante).
 - **Front-end**: painel em Angular consumindo esta API.
 
 ## Uso de IA no desenvolvimento
