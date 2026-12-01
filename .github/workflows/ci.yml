@@ -46,6 +46,9 @@ jobs:
       - name: Instalar dependências
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Criar .env
+        run: cp .env.example .env
+
       - name: Estilo (Laravel Pint)
         run: vendor/bin/pint --test
 
