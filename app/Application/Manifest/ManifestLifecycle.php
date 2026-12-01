@@ -13,12 +13,12 @@ use App\Domain\Manifest\ManifestRepository;
  * Casos de uso de transição do MTR: despachar, receber e cancelar.
  * Cada um carrega o agregado, delega a regra ao domínio e persiste.
  */
-final class ManifestLifecycle
+final readonly class ManifestLifecycle
 {
     public function __construct(
-        private readonly ManifestRepository $manifests,
-        private readonly Clock $clock,
-        private readonly float $weightTolerance,
+        private ManifestRepository $manifests,
+        private Clock $clock,
+        private float $weightTolerance,
     ) {}
 
     public function dispatch(string $manifestId, string $vehiclePlate): Manifest

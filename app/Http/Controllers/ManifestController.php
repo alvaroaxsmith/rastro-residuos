@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
 /**
  * Controller fino: valida a entrada, chama o caso de uso e formata a saída.
  */
-class ManifestController
+final class ManifestController
 {
     public function store(StoreManifestRequest $request, IssueManifest $issue): JsonResponse
     {

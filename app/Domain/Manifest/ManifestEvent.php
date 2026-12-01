@@ -10,7 +10,7 @@ use DateTimeImmutable;
  * Fato ocorrido com o MTR. Os eventos são gravados apenas por inserção
  * (append-only) e formam a trilha de auditoria do manifesto.
  */
-final class ManifestEvent
+final readonly class ManifestEvent
 {
     public const ISSUED = 'manifesto.emitido';
 
@@ -22,8 +22,8 @@ final class ManifestEvent
 
     /** @param array<string, mixed> $payload */
     public function __construct(
-        public readonly string $type,
-        public readonly DateTimeImmutable $occurredAt,
-        public readonly array $payload = [],
+        public string $type,
+        public DateTimeImmutable $occurredAt,
+        public array $payload = [],
     ) {}
 }

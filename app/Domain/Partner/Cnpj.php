@@ -14,9 +14,9 @@ use App\Domain\Shared\DomainRuleViolation;
  * verificadores numéricos. No cálculo, cada caractere vale ord(c) - 48,
  * o que mantém o resultado idêntico para CNPJs só com números.
  */
-final class Cnpj
+final readonly class Cnpj
 {
-    private function __construct(public readonly string $value) {}
+    private function __construct(public string $value) {}
 
     public static function fromString(string $raw): self
     {

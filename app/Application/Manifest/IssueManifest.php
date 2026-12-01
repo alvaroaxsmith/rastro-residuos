@@ -14,13 +14,13 @@ use App\Domain\Manifest\WasteItem;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRepository;
 
-final class IssueManifest
+final readonly class IssueManifest
 {
     public function __construct(
-        private readonly ManifestRepository $manifests,
-        private readonly PartnerRepository $partners,
-        private readonly IdGenerator $ids,
-        private readonly Clock $clock,
+        private ManifestRepository $manifests,
+        private PartnerRepository $partners,
+        private IdGenerator $ids,
+        private Clock $clock,
     ) {}
 
     /**

@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class EmissionsReportController
+final class EmissionsReportController
 {
     public function __invoke(Request $request, EmissionsByGenerator $report): JsonResponse
     {

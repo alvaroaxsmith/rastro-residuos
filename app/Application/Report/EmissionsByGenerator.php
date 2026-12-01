@@ -13,12 +13,12 @@ use DateTimeImmutable;
  * Relatório de emissões do transporte de resíduos por gerador, considerando
  * apenas MTRs recebidos no período (peso efetivamente transportado).
  */
-final class EmissionsByGenerator
+final readonly class EmissionsByGenerator
 {
     public function __construct(
-        private readonly ManifestRepository $manifests,
-        private readonly PartnerRepository $partners,
-        private readonly TransportEmissionCalculator $calculator,
+        private ManifestRepository $manifests,
+        private PartnerRepository $partners,
+        private TransportEmissionCalculator $calculator,
     ) {}
 
     /**

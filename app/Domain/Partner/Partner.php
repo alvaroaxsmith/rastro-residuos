@@ -9,14 +9,14 @@ use App\Domain\Shared\DomainRuleViolation;
 /**
  * Empresa participante (gerador, transportador ou destinador).
  */
-final class Partner
+final readonly class Partner
 {
     public function __construct(
-        public readonly string $id,
-        public readonly string $name,
-        public readonly Cnpj $cnpj,
-        public readonly PartnerRole $role,
-        public readonly bool $hazardousLicense = false,
+        public string $id,
+        public string $name,
+        public Cnpj $cnpj,
+        public PartnerRole $role,
+        public bool $hazardousLicense = false,
     ) {
         if (trim($name) === '') {
             throw new DomainRuleViolation('Nome da empresa é obrigatório.');

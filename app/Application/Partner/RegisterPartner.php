@@ -11,11 +11,11 @@ use App\Domain\Partner\PartnerRepository;
 use App\Domain\Partner\PartnerRole;
 use App\Domain\Shared\DomainRuleViolation;
 
-final class RegisterPartner
+final readonly class RegisterPartner
 {
     public function __construct(
-        private readonly PartnerRepository $partners,
-        private readonly IdGenerator $ids,
+        private PartnerRepository $partners,
+        private IdGenerator $ids,
     ) {}
 
     public function handle(string $name, string $cnpj, PartnerRole $role, bool $hazardousLicense): Partner

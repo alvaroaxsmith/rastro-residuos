@@ -12,13 +12,13 @@ use App\Domain\Shared\DomainRuleViolation;
  * O código segue a Lista Brasileira de Resíduos (IBAMA), no formato
  * "XX YY ZZ"; códigos terminados em "*" indicam resíduo perigoso.
  */
-final class WasteItem
+final readonly class WasteItem
 {
     public function __construct(
-        public readonly string $ibamaCode,
-        public readonly string $description,
-        public readonly WasteClass $class,
-        public readonly float $quantityKg,
+        public string $ibamaCode,
+        public string $description,
+        public WasteClass $class,
+        public float $quantityKg,
     ) {
         if (! preg_match('/^\d{2} \d{2} \d{2}\*?$/', $ibamaCode)) {
             throw new DomainRuleViolation("Código IBAMA inválido: {$ibamaCode}. Use o formato '15 01 10' ou '15 01 10*'.");
