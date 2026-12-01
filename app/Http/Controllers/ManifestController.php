@@ -9,6 +9,7 @@ use App\Application\Manifest\DispatchManifest;
 use App\Application\Manifest\IssueManifest;
 use App\Application\Manifest\ReceiveManifest;
 use App\Application\Shared\NotFoundException;
+use App\Domain\Emission\VehicleType;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
 use App\Http\Requests\CancelManifestRequest;
@@ -43,7 +44,11 @@ final class ManifestController
 
     public function dispatch(string $id, DispatchManifestRequest $request, DispatchManifest $dispatchManifest): ManifestResource
     {
-        return new ManifestResource($dispatchManifest->handle($id, $request->string('vehicle_plate')->toString()));
+        return new ManifestResource($dispatchManifest->handle(
+            $id,
+            $request->string('vehicle_plate')->toString(),
+            VehicleType::from($request->string('vehicle_type')->toString()),
+        ));
     }
 
     public function receive(string $id, ReceiveManifestRequest $request, ReceiveManifest $receiveManifest): ManifestResource

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Domain;
 
+use App\Domain\Emission\EmissionFactor;
+use App\Domain\Emission\Fuel;
+use App\Domain\Emission\TransportEmissions;
+use App\Domain\Emission\VehicleType;
 use App\Domain\Manifest\InvalidTransitionException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestEvent;
@@ -45,7 +49,7 @@ class ManifestTest extends TestCase
     public function percorre_o_fluxo_completo_ate_o_recebimento(): void
     {
         $mtr = $this->issue();
-        $mtr->dispatch($this->t0->modify('+1 hour'), 'abc-1d23');
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'abc-1d23');
         $mtr->receive($this->t0->modify('+5 hours'), 1180.0);
 
         $this->assertSame(ManifestStatus::Received, $mtr->status());
@@ -60,7 +64,7 @@ class ManifestTest extends TestCase
     public function sinaliza_divergencia_de_peso_acima_da_tolerancia(): void
     {
         $mtr = $this->issue();
-        $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234');
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
         $mtr->releaseEvents();
 
         $mtr->receive($this->t0->modify('+2 hours'), 1000.0, tolerance: 0.05);
@@ -83,7 +87,7 @@ class ManifestTest extends TestCase
     public function nao_cancela_mtr_em_transporte(): void
     {
         $mtr = $this->issue();
-        $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234');
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
 
         $this->expectException(InvalidTransitionException::class);
         $mtr->cancel($this->t0->modify('+2 hours'), 'Cliente desistiu da coleta');
@@ -93,7 +97,7 @@ class ManifestTest extends TestCase
     public function data_invalida_nao_altera_o_status(): void
     {
         $mtr = $this->issue();
-        $mtr->dispatch($this->t0->modify('+2 hours'), 'ABC1234');
+        $this->dispatch($mtr, $this->t0->modify('+2 hours'), 'ABC1234');
 
         try {
             $mtr->receive($this->t0->modify('+1 hour'), 1200.0);
@@ -151,6 +155,120 @@ class ManifestTest extends TestCase
 
         $this->expectException(DomainRuleViolationException::class);
         $mtr->cancel($this->t0, 'erro');
+    }
+
+    #[Test]
+    public function despacho_congela_tipo_de_veiculo_e_fator_no_mtr_e_na_auditoria(): void
+    {
+        $mtr = $this->issue();
+        $mtr->releaseEvents();
+
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+
+        $this->assertSame(VehicleType::Carreta, $mtr->vehicleType());
+        $this->assertSame('f-carreta', $mtr->emissionFactor()?->id);
+
+        $payload = $mtr->releaseEvents()[0]->payload;
+        $this->assertSame('carreta', $payload['tipo_veiculo']);
+        $this->assertSame([
+            'fonte' => 'DEFRA',
+            'versao' => '2025',
+            'referencia' => 'HGV (all diesel) · Articulated (>33t) · Average laden',
+            'wtt_kg_co2e_por_tkm' => 0.01799,
+            'ttw_kg_co2e_por_tkm' => 0.07703,
+        ], $payload['fator']);
+    }
+
+    #[Test]
+    public function despacho_recusa_fator_de_outro_tipo_de_veiculo(): void
+    {
+        $mtr = $this->issue();
+
+        $this->expectException(DomainRuleViolationException::class);
+        $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Toco, $this->carretaFactor());
+    }
+
+    #[Test]
+    public function despacho_recusa_fator_que_ainda_nao_estava_vigente(): void
+    {
+        $mtr = $this->issue();
+
+        $this->expectException(DomainRuleViolationException::class);
+        $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Carreta, $this->carretaFactor(validFrom: '2027-01-01'));
+    }
+
+    #[Test]
+    public function mtr_emitido_ainda_nao_tem_emissao(): void
+    {
+        $this->assertNull($this->issue()->transportEmissions());
+    }
+
+    #[Test]
+    public function em_transporte_a_emissao_e_estimada_com_o_peso_declarado(): void
+    {
+        $mtr = $this->issue();
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+
+        // 1,2 t × 120 km = 144 t·km
+        $emissions = $mtr->transportEmissions();
+        $this->assertSame(2.591, $emissions?->wttKgCo2e);   // 144 × 0,01799
+        $this->assertSame(11.092, $emissions?->ttwKgCo2e);  // 144 × 0,07703
+        $this->assertFalse($mtr->emissionsAreFinal());
+    }
+
+    #[Test]
+    public function recebimento_congela_as_emissoes_com_o_peso_recebido(): void
+    {
+        $mtr = $this->issue();
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+        $mtr->releaseEvents();
+
+        $mtr->receive($this->t0->modify('+5 hours'), 1180.0);
+
+        // 1,18 t × 120 km = 141,6 t·km
+        $this->assertTrue($mtr->emissionsAreFinal());
+        $this->assertSame(13.454, $mtr->transportEmissions()?->totalKgCo2e());
+        $this->assertSame(
+            ['wtt_kg_co2e' => 2.547, 'ttw_kg_co2e' => 10.907, 'total_kg_co2e' => 13.454],
+            $mtr->releaseEvents()[0]->payload['emissoes'],
+        );
+    }
+
+    #[Test]
+    public function mtr_reconstituido_mantem_as_emissoes_congeladas(): void
+    {
+        $mtr = Manifest::reconstitute(
+            'id-1', '2026-000001', 'g', 't', 'r', [$this->paper()], 120.0, $this->t0,
+            ManifestStatus::Received,
+            dispatchedAt: $this->t0, vehiclePlate: 'ABC1234', receivedAt: $this->t0, receivedWeightKg: 1000.0,
+            cancellationReason: null,
+            vehicleType: VehicleType::Carreta,
+            emissionFactor: $this->carretaFactor(),
+            transportEmissions: new TransportEmissions(1.0, 2.0),
+        );
+
+        // Mesmo que o fator ou a fórmula mudem, vale o que foi gravado no recebimento.
+        $this->assertSame(3.0, $mtr->transportEmissions()?->totalKgCo2e());
+    }
+
+    private function dispatch(Manifest $mtr, DateTimeImmutable $at, string $plate): void
+    {
+        $mtr->dispatch($at, $plate, VehicleType::Carreta, $this->carretaFactor());
+    }
+
+    private function carretaFactor(string $validFrom = '2025-01-01'): EmissionFactor
+    {
+        return new EmissionFactor(
+            id: 'f-carreta',
+            vehicleType: VehicleType::Carreta,
+            fuel: Fuel::Diesel,
+            wttKgCo2ePerTkm: 0.01799,
+            ttwKgCo2ePerTkm: 0.07703,
+            source: 'DEFRA',
+            sourceVersion: '2025',
+            sourceReference: 'HGV (all diesel) · Articulated (>33t) · Average laden',
+            validFrom: new DateTimeImmutable($validFrom),
+        );
     }
 
     private function issue(): Manifest

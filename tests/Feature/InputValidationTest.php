@@ -42,6 +42,18 @@ class InputValidationTest extends TestCase
     }
 
     #[Test]
+    public function despacho_sem_tipo_de_veiculo_ou_com_tipo_desconhecido_retorna_422(): void
+    {
+        $this->postJson($this->mtrUrl('dispatch'), ['vehicle_plate' => 'ABC1234'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vehicle_type' => 'O campo tipo de veículo é obrigatório.']);
+
+        $this->postJson($this->mtrUrl('dispatch'), ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'bicicleta'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('vehicle_type');
+    }
+
+    #[Test]
     public function despacho_com_placa_longa_demais_retorna_422(): void
     {
         $this->postJson($this->mtrUrl('dispatch'), ['vehicle_plate' => 'ABC-12345'])

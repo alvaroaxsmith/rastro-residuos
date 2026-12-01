@@ -55,6 +55,7 @@ return [
         'items.*.class' => 'classe do resíduo',
         'items.*.quantity_kg' => 'quantidade (kg)',
         'vehicle_plate' => 'placa do veículo',
+        'vehicle_type' => 'tipo de veículo',
         'received_weight_kg' => 'peso recebido (kg)',
         'reason' => 'motivo',
 

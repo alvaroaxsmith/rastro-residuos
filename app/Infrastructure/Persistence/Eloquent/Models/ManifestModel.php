@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Eloquent\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ManifestModel extends Model
@@ -20,10 +21,18 @@ class ManifestModel extends Model
     protected $casts = [
         'distance_km' => 'float',
         'received_weight_kg' => 'float',
+        'emissions_wtt_kg_co2e' => 'float',
+        'emissions_ttw_kg_co2e' => 'float',
         'issued_at' => 'immutable_datetime',
         'dispatched_at' => 'immutable_datetime',
         'received_at' => 'immutable_datetime',
     ];
+
+    /** @return BelongsTo<EmissionFactorModel, $this> */
+    public function emissionFactor(): BelongsTo
+    {
+        return $this->belongsTo(EmissionFactorModel::class, 'emission_factor_id');
+    }
 
     /** @return HasMany<ManifestItemModel, $this> */
     public function items(): HasMany

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Eloquent;
 
+use App\Domain\Emission\TransportEmissions;
+use App\Domain\Emission\VehicleType;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
@@ -34,6 +36,11 @@ final class EloquentManifestRepository implements ManifestRepository
                 'received_at' => $manifest->receivedAt(),
                 'received_weight_kg' => $manifest->receivedWeightKg(),
                 'cancellation_reason' => $manifest->cancellationReason(),
+                'vehicle_type' => $manifest->vehicleType()?->value,
+                'emission_factor_id' => $manifest->emissionFactor()?->id,
+                // Só valores finais são gravados; a estimativa em transporte é calculada na leitura.
+                'emissions_wtt_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->wttKgCo2e : null,
+                'emissions_ttw_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->ttwKgCo2e : null,
             ]);
 
             // Itens são imutáveis depois da emissão: só gravamos na criação.
@@ -62,7 +69,7 @@ final class EloquentManifestRepository implements ManifestRepository
 
     public function findById(string $id): ?Manifest
     {
-        $model = ManifestModel::query()->with('items')->find($id);
+        $model = ManifestModel::query()->with(['items', 'emissionFactor'])->find($id);
 
         return $model ? $this->toDomain($model) : null;
     }
@@ -91,7 +98,7 @@ final class EloquentManifestRepository implements ManifestRepository
     public function receivedBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
     {
         return ManifestModel::query()
-            ->with('items')
+            ->with(['items', 'emissionFactor'])
             ->where('status', ManifestStatus::Received->value)
             ->whereBetween('received_at', [$from, $to])
             ->get()
@@ -121,6 +128,13 @@ final class EloquentManifestRepository implements ManifestRepository
             receivedAt: $model->received_at,
             receivedWeightKg: $model->received_weight_kg,
             cancellationReason: $model->cancellation_reason,
+            vehicleType: $model->vehicle_type !== null ? VehicleType::from($model->vehicle_type) : null,
+            emissionFactor: $model->emissionFactor !== null
+                ? EloquentEmissionFactorRepository::toDomain($model->emissionFactor)
+                : null,
+            transportEmissions: $model->emissions_wtt_kg_co2e !== null && $model->emissions_ttw_kg_co2e !== null
+                ? new TransportEmissions($model->emissions_wtt_kg_co2e, $model->emissions_ttw_kg_co2e)
+                : null,
         );
     }
 }

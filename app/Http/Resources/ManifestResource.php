@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Domain\Manifest\Manifest;
-use App\Domain\Manifest\TransportEmissionCalculator;
 use App\Domain\Manifest\WasteItem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -43,7 +42,32 @@ class ManifestResource extends JsonResource
             'received_weight_kg' => $m->receivedWeightKg(),
             'weight_divergence_pct' => round($m->weightDivergence() * 100, 2),
             'cancellation_reason' => $m->cancellationReason(),
-            'transport_emissions_kg_co2e' => app(TransportEmissionCalculator::class)->forManifest($m),
+            'vehicle_type' => $m->vehicleType()?->value,
+            'transport_emissions' => $this->transportEmissions($m),
+        ];
+    }
+
+    /**
+     * Nulo enquanto não há veículo; "estimada" em transporte (peso declarado);
+     * "final" depois do recebimento (peso recebido, valor congelado).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function transportEmissions(Manifest $m): ?array
+    {
+        $emissions = $m->transportEmissions();
+        $factor = $m->emissionFactor();
+
+        if ($emissions === null || $factor === null) {
+            return null;
+        }
+
+        return [
+            'status' => $m->emissionsAreFinal() ? 'final' : 'estimada',
+            'kg_co2e' => $emissions->totalKgCo2e(),
+            'wtt_kg_co2e' => $emissions->wttKgCo2e,
+            'ttw_kg_co2e' => $emissions->ttwKgCo2e,
+            'factor' => EmissionFactorResource::make($factor)->resolve(),
         ];
     }
 }

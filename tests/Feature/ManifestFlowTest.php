@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\EmissionFactorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -21,6 +22,7 @@ class ManifestFlowTest extends TestCase
 
         CarbonImmutable::setTestNow('2026-11-30 08:00:00');
         config(['esg.transport_factor_kgco2e_per_tkm' => 0.1]);
+        $this->seed(EmissionFactorSeeder::class);
 
         $this->ids = [
             'generator_id' => $this->partner('Indústria Exemplo', '11222333000181', 'gerador'),
@@ -43,27 +45,63 @@ class ManifestFlowTest extends TestCase
             ->assertJsonPath('data.number', '2026-000001')
             ->assertJsonPath('data.status', 'emitido')
             ->assertJsonPath('data.total_weight_kg', 2000)
+            ->assertJsonPath('data.transport_emissions', null)
             ->json('data.id');
 
         CarbonImmutable::setTestNow('2026-11-30 09:00:00');
-        $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'BRA2E19'])
+        $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'BRA2E19', 'vehicle_type' => 'carreta'])
             ->assertOk()
-            ->assertJsonPath('data.status', 'em_transporte');
+            ->assertJsonPath('data.status', 'em_transporte')
+            ->assertJsonPath('data.vehicle_type', 'carreta')
+            // Estimativa com o peso declarado: 2 t × 150 km = 300 t·km
+            ->assertJsonPath('data.transport_emissions.status', 'estimada')
+            ->assertJsonPath('data.transport_emissions.wtt_kg_co2e', 5.397)
+            ->assertJsonPath('data.transport_emissions.ttw_kg_co2e', 23.109)
+            ->assertJsonPath('data.transport_emissions.kg_co2e', 28.506)
+            ->assertJsonPath('data.transport_emissions.factor', [
+                'vehicle_type' => 'carreta',
+                'fuel' => 'diesel',
+                'source' => 'DEFRA',
+                'source_version' => '2025',
+                'source_reference' => 'HGV (all diesel) · Articulated (>33t) · Average laden',
+                'wtt_kg_co2e_per_tkm' => 0.01799,
+                'ttw_kg_co2e_per_tkm' => 0.07703,
+            ]);
 
         CarbonImmutable::setTestNow('2026-11-30 13:00:00');
         $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => 1800])
             ->assertOk()
             ->assertJsonPath('data.status', 'recebido')
             ->assertJsonPath('data.weight_divergence_pct', 10)
-            // 1,8 t × 150 km × 0,1 = 27 kg CO2e
-            ->assertJsonPath('data.transport_emissions_kg_co2e', 27);
+            // Valor final com o peso recebido: 1,8 t × 150 km = 270 t·km
+            ->assertJsonPath('data.transport_emissions.status', 'final')
+            ->assertJsonPath('data.transport_emissions.wtt_kg_co2e', 4.857)
+            ->assertJsonPath('data.transport_emissions.ttw_kg_co2e', 20.798)
+            ->assertJsonPath('data.transport_emissions.kg_co2e', 25.655);
 
         $this->getJson("/api/manifests/{$id}/history")
             ->assertOk()
             ->assertJsonCount(3, 'data')
             ->assertJsonPath('data.0.type', 'manifesto.emitido')
+            ->assertJsonPath('data.1.payload.tipo_veiculo', 'carreta')
+            ->assertJsonPath('data.1.payload.fator.fonte', 'DEFRA')
             ->assertJsonPath('data.2.type', 'manifesto.recebido')
-            ->assertJsonPath('data.2.payload.divergencia_acima_do_limite', true);
+            ->assertJsonPath('data.2.payload.divergencia_acima_do_limite', true)
+            ->assertJsonPath('data.2.payload.emissoes.total_kg_co2e', 25.655);
+    }
+
+    #[Test]
+    public function despacho_sem_fator_vigente_na_data_retorna_422(): void
+    {
+        // Os fatores DEFRA 2025 valem a partir de 2025-01-01.
+        CarbonImmutable::setTestNow('2024-06-01 08:00:00');
+        $id = $this->postJson('/api/manifests', $this->payload())->json('data.id');
+
+        $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'BRA2E19', 'vehicle_type' => 'carreta'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Não há fator de emissão vigente para o tipo de veículo carreta em 2024-06-01.');
+
+        $this->getJson("/api/manifests/{$id}")->assertJsonPath('data.status', 'emitido');
     }
 
     #[Test]
@@ -102,7 +140,7 @@ class ManifestFlowTest extends TestCase
     {
         foreach ([2000, 1000] as $weight) {
             $id = $this->postJson('/api/manifests', $this->payload($weight))->json('data.id');
-            $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234']);
+            $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta']);
             $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => $weight]);
         }
 

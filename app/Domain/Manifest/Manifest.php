@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Manifest;
 
+use App\Domain\Emission\EmissionFactor;
+use App\Domain\Emission\TransportEmissions;
+use App\Domain\Emission\VehicleType;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
 use App\Domain\Shared\DomainRuleViolationException;
@@ -37,6 +40,9 @@ final class Manifest
         private ?DateTimeImmutable $receivedAt = null,
         private ?float $receivedWeightKg = null,
         private ?string $cancellationReason = null,
+        private ?VehicleType $vehicleType = null,
+        private ?EmissionFactor $emissionFactor = null,
+        private ?TransportEmissions $transportEmissions = null,
     ) {}
 
     /** @param WasteItem[] $items */
@@ -115,15 +121,27 @@ final class Manifest
         ?DateTimeImmutable $receivedAt,
         ?float $receivedWeightKg,
         ?string $cancellationReason,
+        ?VehicleType $vehicleType = null,
+        ?EmissionFactor $emissionFactor = null,
+        ?TransportEmissions $transportEmissions = null,
     ): self {
         return new self(
             $id, $number, $generatorId, $transporterId, $receiverId, $items, $distanceKm,
             $issuedAt, $status, $dispatchedAt, $vehiclePlate, $receivedAt, $receivedWeightKg, $cancellationReason,
+            $vehicleType, $emissionFactor, $transportEmissions,
         );
     }
 
-    public function dispatch(DateTimeImmutable $at, string $vehiclePlate): void
-    {
+    /**
+     * Despacha o MTR e congela o fator de emissão do veículo: mudanças
+     * posteriores na tabela de fatores não alteram este MTR.
+     */
+    public function dispatch(
+        DateTimeImmutable $at,
+        string $vehiclePlate,
+        VehicleType $vehicleType,
+        EmissionFactor $emissionFactor,
+    ): void {
         $plate = strtoupper(str_replace(['-', ' '], '', $vehiclePlate));
 
         // Placa antiga (ABC1234) ou Mercosul (ABC1D23).
@@ -137,11 +155,31 @@ final class Manifest
             throw new DomainRuleViolationException('O despacho não pode ser anterior à emissão do MTR.');
         }
 
+        if ($emissionFactor->vehicleType !== $vehicleType) {
+            throw new DomainRuleViolationException('O fator de emissão não corresponde ao tipo de veículo do despacho.');
+        }
+
+        if ($emissionFactor->validFrom > $at) {
+            throw new DomainRuleViolationException('O fator de emissão ainda não estava vigente na data do despacho.');
+        }
+
         $this->transitionTo(ManifestStatus::InTransit);
         $this->dispatchedAt = $at;
         $this->vehiclePlate = $plate;
+        $this->vehicleType = $vehicleType;
+        $this->emissionFactor = $emissionFactor;
 
-        $this->record(ManifestEvent::DISPATCHED, $at, ['placa' => $plate]);
+        $this->record(ManifestEvent::DISPATCHED, $at, [
+            'placa' => $plate,
+            'tipo_veiculo' => $vehicleType->value,
+            'fator' => [
+                'fonte' => $emissionFactor->source,
+                'versao' => $emissionFactor->sourceVersion,
+                'referencia' => $emissionFactor->sourceReference,
+                'wtt_kg_co2e_por_tkm' => $emissionFactor->wttKgCo2ePerTkm,
+                'ttw_kg_co2e_por_tkm' => $emissionFactor->ttwKgCo2ePerTkm,
+            ],
+        ]);
     }
 
     /**
@@ -164,12 +202,22 @@ final class Manifest
         $this->receivedWeightKg = $receivedWeightKg;
 
         $divergence = $this->weightDivergence();
-
-        $this->record(ManifestEvent::RECEIVED, $at, [
+        $payload = [
             'peso_recebido_kg' => $receivedWeightKg,
             'divergencia_percentual' => round($divergence * 100, 2),
             'divergencia_acima_do_limite' => $divergence > $tolerance,
-        ]);
+        ];
+
+        if ($this->emissionFactor !== null) {
+            $this->transportEmissions = $this->emissionFactor->emissionsFor($receivedWeightKg, $this->distanceKm);
+            $payload['emissoes'] = [
+                'wtt_kg_co2e' => $this->transportEmissions->wttKgCo2e,
+                'ttw_kg_co2e' => $this->transportEmissions->ttwKgCo2e,
+                'total_kg_co2e' => $this->transportEmissions->totalKgCo2e(),
+            ];
+        }
+
+        $this->record(ManifestEvent::RECEIVED, $at, $payload);
     }
 
     public function cancel(DateTimeImmutable $at, string $reason): void
@@ -227,6 +275,34 @@ final class Manifest
     public function cancellationReason(): ?string
     {
         return $this->cancellationReason;
+    }
+
+    public function vehicleType(): ?VehicleType
+    {
+        return $this->vehicleType;
+    }
+
+    public function emissionFactor(): ?EmissionFactor
+    {
+        return $this->emissionFactor;
+    }
+
+    /**
+     * Emissões do transporte: congeladas no recebimento; antes disso, uma
+     * estimativa com o peso declarado; nulas enquanto não houver veículo.
+     */
+    public function transportEmissions(): ?TransportEmissions
+    {
+        if ($this->transportEmissions !== null) {
+            return $this->transportEmissions;
+        }
+
+        return $this->emissionFactor?->emissionsFor($this->totalWeightKg(), $this->distanceKm);
+    }
+
+    public function emissionsAreFinal(): bool
+    {
+        return $this->transportEmissions !== null;
     }
 
     /**
