@@ -58,7 +58,8 @@ prefixo que a distingue (`SystemClock`, `EloquentManifestRepository`).
 
 O Laravel Pint, com o preset `laravel`, mais as regras `declare_strict_types`,
 `strict_comparison`, `strict_param`, `void_return` e `global_namespace_import`
-(ver `pint.json`), roda em `composer lint` e no CI. As demais convenções
+(ver `pint.json`), roda em `composer lint` e no CI. O Larastan (PHPStan nível 6,
+sem baseline) roda em `composer analyse` e no CI. As demais convenções
 dependem de revisão.
 
 ## Consequências

@@ -77,6 +77,7 @@ php artisan serve
 ```bash
 composer test   # unitários (domínio puro) + feature (HTTP + banco)
 composer lint   # Laravel Pint
+composer analyse # Larastan (PHPStan nível 6)
 ```
 
 No CI (GitHub Actions) os testes rodam contra MySQL 8.4 real.

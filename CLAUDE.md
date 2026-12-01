@@ -28,11 +28,12 @@ leia ao criar uma classe, rota ou endpoint. O Pint já cobre formatação e `str
 
 1. Escreva o teste primeiro (TDD): unitário em `tests/Unit/Domain` para regra
    de negócio, feature em `tests/Feature` para contrato HTTP.
-2. Rode `composer test` e `composer lint` antes de propor o commit.
+2. Rode `composer test`, `composer lint` e `composer analyse` antes de propor o commit.
 3. Nomes de testes em português, descrevendo o comportamento de negócio.
 
 ## Comandos
 
 - `composer test` — PHPUnit (SQLite em memória localmente)
 - `composer lint` / `composer fix` — Laravel Pint
+- `composer analyse` — Larastan (PHPStan nível 6, sem baseline)
 - `docker compose up --build` — API + MySQL em http://localhost:8000

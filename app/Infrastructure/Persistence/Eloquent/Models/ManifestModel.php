@@ -25,11 +25,13 @@ class ManifestModel extends Model
         'received_at' => 'immutable_datetime',
     ];
 
+    /** @return HasMany<ManifestItemModel, $this> */
     public function items(): HasMany
     {
         return $this->hasMany(ManifestItemModel::class, 'manifest_id');
     }
 
+    /** @return HasMany<ManifestEventModel, $this> */
     public function events(): HasMany
     {
         return $this->hasMany(ManifestEventModel::class, 'manifest_id');

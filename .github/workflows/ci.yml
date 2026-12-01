@@ -44,6 +44,9 @@ jobs:
       - name: Estilo (Laravel Pint)
         run: vendor/bin/pint --test
 
+      - name: Análise estática (Larastan)
+        run: composer analyse
+
       - name: Testes unitários e de integração (MySQL real)
         run: php artisan test
         env:

@@ -32,7 +32,7 @@ final readonly class EmissionsByGenerator
             $key = $manifest->generatorId;
             $rows[$key] ??= [
                 'gerador_id' => $key,
-                'gerador' => $this->partners->findById($key)?->name ?? '(removido)',
+                'gerador' => $this->partners->findById($key)->name ?? '(removido)',
                 'mtrs' => 0,
                 'peso_kg' => 0.0,
                 'emissoes_kg_co2e' => 0.0,

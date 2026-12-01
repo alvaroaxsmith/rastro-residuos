@@ -21,6 +21,7 @@ use Illuminate\Support\ServiceProvider;
  */
 class AppServiceProvider extends ServiceProvider
 {
+    /** @var array<class-string, class-string> */
     public array $bindings = [
         Clock::class => SystemClock::class,
         IdGenerator::class => UuidGenerator::class,

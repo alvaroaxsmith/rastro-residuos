@@ -41,6 +41,7 @@ final class PartnerController
         return response()->json(['data' => $this->present($partner)]);
     }
 
+    /** @return array<string, mixed> */
     private function present(Partner $p): array
     {
         return [
