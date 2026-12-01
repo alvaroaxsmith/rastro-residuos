@@ -10,11 +10,9 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Somente inserção: uma revisão da fonte entra como novas linhas com
-        // outro valid_from. Vale o maior valid_from até a data (ADR 0004).
         Schema::create('emission_factors', function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            $table->string('vehicle_type', 20)->nullable(); // nulo só no fator legado
+            $table->string('vehicle_type', 20)->nullable();
             $table->string('fuel', 20);
             $table->decimal('wtt_kg_co2e_per_tkm', 10, 5);
             $table->decimal('ttw_kg_co2e_per_tkm', 10, 5);

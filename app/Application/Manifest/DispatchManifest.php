@@ -12,10 +12,6 @@ use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Shared\DomainRuleViolationException;
 
-/**
- * Despacha o MTR: registra a placa e o tipo do veículo, congela o fator de
- * emissão vigente na data e inicia o transporte.
- */
 final readonly class DispatchManifest
 {
     public function __construct(

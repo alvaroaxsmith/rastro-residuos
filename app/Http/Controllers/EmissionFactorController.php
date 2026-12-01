@@ -13,10 +13,6 @@ use App\Http\Resources\EmissionFactorResource;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 
-/**
- * Consulta somente leitura: quais tipos de veículo existem e de onde vem cada
- * fator. Fatores entram pelo CSV versionado, não pela API (ADR 0004).
- */
 final class EmissionFactorController
 {
     public function index(ListEmissionFactorsRequest $request, EmissionFactorRepository $factors, Clock $clock): JsonResponse

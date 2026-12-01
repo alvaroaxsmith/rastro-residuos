@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Manifest;
 
-/**
- * Ciclo de vida de um MTR. As transições permitidas ficam aqui, num só lugar.
- */
 enum ManifestStatus: string
 {
     case Issued = 'emitido';

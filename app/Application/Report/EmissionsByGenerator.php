@@ -8,11 +8,6 @@ use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Partner\PartnerRepository;
 use DateTimeImmutable;
 
-/**
- * Relatório de emissões do transporte de resíduos por gerador, considerando
- * apenas MTRs recebidos no período. Soma os valores congelados no recebimento,
- * então revisões posteriores dos fatores não mudam o passado.
- */
 final readonly class EmissionsByGenerator
 {
     public function __construct(
@@ -20,9 +15,7 @@ final readonly class EmissionsByGenerator
         private PartnerRepository $partners,
     ) {}
 
-    /**
-     * @return list<array{generator_id: string, generator: string, manifests: int, weight_kg: float, kg_co2e: float, wtt_kg_co2e: float, ttw_kg_co2e: float}>
-     */
+    /** @return list<array{generator_id: string, generator: string, manifests: int, weight_kg: float, kg_co2e: float, wtt_kg_co2e: float, ttw_kg_co2e: float}> */
     public function handle(DateTimeImmutable $from, DateTimeImmutable $to): array
     {
         $rows = [];

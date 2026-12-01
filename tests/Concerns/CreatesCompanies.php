@@ -13,10 +13,6 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
-/**
- * Cria empresas e usuários pelo mesmo caminho do onboarding, para os testes
- * agirem autenticados como uma empresa.
- */
 trait CreatesCompanies
 {
     protected function company(string $name, string $cnpj, PartnerRole $role, bool $hazardousLicense = false): Partner

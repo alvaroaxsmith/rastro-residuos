@@ -12,16 +12,9 @@ use App\Domain\Partner\PartnerRole;
 use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 
-/**
- * Manifesto de Transporte de Resíduos (MTR) — raiz do agregado.
- *
- * Toda mudança de estado passa por um método com nome de negócio
- * (issue, dispatch, receive, cancel), valida as regras e registra um
- * ManifestEvent para auditoria.
- */
 final class Manifest
 {
-    /** @var ManifestEvent[] eventos ainda não persistidos */
+    /** @var ManifestEvent[] */
     private array $pendingEvents = [];
 
     /** @param WasteItem[] $items */
@@ -101,11 +94,7 @@ final class Manifest
         return $manifest;
     }
 
-    /**
-     * Recria o agregado a partir da persistência, sem gerar novos eventos.
-     *
-     * @param  WasteItem[]  $items
-     */
+    /** @param  WasteItem[]  $items */
     public static function reconstitute(
         string $id,
         string $number,
@@ -132,10 +121,6 @@ final class Manifest
         );
     }
 
-    /**
-     * Despacha o MTR e congela o fator de emissão do veículo: mudanças
-     * posteriores na tabela de fatores não alteram este MTR.
-     */
     public function dispatch(
         DateTimeImmutable $at,
         string $vehiclePlate,
@@ -144,7 +129,6 @@ final class Manifest
     ): void {
         $plate = strtoupper(str_replace(['-', ' '], '', $vehiclePlate));
 
-        // Placa antiga (ABC1234) ou Mercosul (ABC1D23).
         if (! preg_match('/^[A-Z]{3}\d[A-Z0-9]\d{2}$/', $plate)) {
             throw new DomainRuleViolationException("Placa de veículo inválida: {$vehiclePlate}.");
         }
@@ -182,9 +166,6 @@ final class Manifest
         ]);
     }
 
-    /**
-     * @param  float  $tolerance  divergência máxima aceita (0.05 = 5%) antes de sinalizar
-     */
     public function receive(DateTimeImmutable $at, float $receivedWeightKg, float $tolerance = 0.05): void
     {
         if ($receivedWeightKg <= 0) {
@@ -237,7 +218,6 @@ final class Manifest
         return array_sum(array_map(fn (WasteItem $i) => $i->quantityKg, $this->items));
     }
 
-    /** Divergência relativa entre peso declarado e recebido (0.1 = 10%). */
     public function weightDivergence(): float
     {
         if ($this->receivedWeightKg === null) {
@@ -287,10 +267,6 @@ final class Manifest
         return $this->emissionFactor;
     }
 
-    /**
-     * Emissões do transporte: congeladas no recebimento; antes disso, uma
-     * estimativa com o peso declarado; nulas enquanto não houver veículo.
-     */
     public function transportEmissions(): ?TransportEmissions
     {
         if ($this->transportEmissions !== null) {
@@ -305,11 +281,7 @@ final class Manifest
         return $this->transportEmissions !== null;
     }
 
-    /**
-     * Entrega os eventos gerados desde a última persistência e limpa a fila.
-     *
-     * @return ManifestEvent[]
-     */
+    /** @return ManifestEvent[] */
     public function releaseEvents(): array
     {
         $events = $this->pendingEvents;

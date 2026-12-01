@@ -10,10 +10,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
-/**
- * O docker compose roda `migrate --seed` a cada subida do container; o seed
- * precisa ser idempotente para a segunda subida não falhar.
- */
 class DatabaseSeederTest extends TestCase
 {
     use RefreshDatabase;

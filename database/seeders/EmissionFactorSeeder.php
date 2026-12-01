@@ -10,13 +10,6 @@ use Illuminate\Database\Seeder;
 use RuntimeException;
 use SplFileObject;
 
-/**
- * Carrega os fatores de emissão de database/data/emission-factors.csv.
- *
- * São dados de referência: o despacho de um MTR depende deles. Idempotente
- * (pula fonte + versão + tipo + combustível já cadastrados), então pode rodar
- * em todo deploy: `php artisan db:seed --class=EmissionFactorSeeder`.
- */
 class EmissionFactorSeeder extends Seeder
 {
     public function run(IdGenerator $ids): void

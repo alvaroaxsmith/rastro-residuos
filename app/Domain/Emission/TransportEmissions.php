@@ -4,13 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Emission;
 
-/**
- * Emissões de um transporte em kg CO2e, separadas em produção do combustível
- * (WTT, well-to-tank) e escapamento (TTW, tank-to-wheel).
- *
- * Cada parcela é arredondada em gramas e o total é a soma das parcelas
- * arredondadas, para que os números exibidos sempre fechem.
- */
 final readonly class TransportEmissions
 {
     public function __construct(

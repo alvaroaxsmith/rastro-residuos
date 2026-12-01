@@ -7,14 +7,8 @@ namespace App\Domain\Emission;
 use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 
-/**
- * Fator de emissão do transporte rodoviário, em kg CO2e por tonelada-quilômetro,
- * com a fonte e a vigência de onde veio. Imutável: uma revisão da fonte é um
- * novo fator com outro `validFrom` (ver ADR 0004).
- */
 final readonly class EmissionFactor
 {
-    /** Fator único e ilustrativo usado antes dos fatores versionados. */
     public const LEGACY_SOURCE = 'legado-ilustrativo';
 
     public function __construct(

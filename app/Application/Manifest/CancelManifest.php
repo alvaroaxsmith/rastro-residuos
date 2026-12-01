@@ -9,9 +9,6 @@ use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestRepository;
 
-/**
- * Cancela o MTR que ainda não foi despachado, registrando o motivo.
- */
 final readonly class CancelManifest
 {
     public function __construct(

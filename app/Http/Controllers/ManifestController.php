@@ -19,9 +19,6 @@ use App\Http\Requests\StoreManifestRequest;
 use App\Http\Resources\ManifestResource;
 use Illuminate\Http\JsonResponse;
 
-/**
- * Controller fino: valida a entrada, chama o caso de uso e formata a saída.
- */
 final class ManifestController
 {
     public function store(StoreManifestRequest $request, IssueManifest $issue): JsonResponse

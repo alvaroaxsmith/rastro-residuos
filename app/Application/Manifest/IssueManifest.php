@@ -23,9 +23,7 @@ final readonly class IssueManifest
         private Clock $clock,
     ) {}
 
-    /**
-     * @param  array<int, array{ibama_code: string, description: string, class: string, quantity_kg: float|int|string}>  $items
-     */
+    /** @param  array<int, array{ibama_code: string, description: string, class: string, quantity_kg: float|int|string}>  $items */
     public function handle(
         string $generatorId,
         string $transporterId,

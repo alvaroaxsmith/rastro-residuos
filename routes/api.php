@@ -10,7 +10,6 @@ use App\Http\Controllers\MeController;
 use App\Http\Controllers\PartnerController;
 use Illuminate\Support\Facades\Route;
 
-// Públicas: dado de referência e login (ADR 0005).
 Route::get('emission-factors', [EmissionFactorController::class, 'index'])->name('emission-factors.index');
 Route::post('auth/tokens', [AuthTokenController::class, 'store'])
     ->middleware('throttle:5,1')

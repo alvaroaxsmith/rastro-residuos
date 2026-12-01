@@ -60,7 +60,7 @@ class ManifestFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'em_transporte')
             ->assertJsonPath('data.vehicle_type', 'carreta')
-            // Estimativa com o peso declarado: 2 t × 150 km = 300 t·km
+
             ->assertJsonPath('data.transport_emissions.status', 'estimada')
             ->assertJsonPath('data.transport_emissions.wtt_kg_co2e', 5.397)
             ->assertJsonPath('data.transport_emissions.ttw_kg_co2e', 23.109)
@@ -81,7 +81,7 @@ class ManifestFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'recebido')
             ->assertJsonPath('data.weight_divergence_pct', 10)
-            // Valor final com o peso recebido: 1,8 t × 150 km = 270 t·km
+
             ->assertJsonPath('data.transport_emissions.status', 'final')
             ->assertJsonPath('data.transport_emissions.wtt_kg_co2e', 4.857)
             ->assertJsonPath('data.transport_emissions.ttw_kg_co2e', 20.798)
@@ -101,7 +101,6 @@ class ManifestFlowTest extends TestCase
     #[Test]
     public function despacho_sem_fator_vigente_na_data_retorna_422(): void
     {
-        // Os fatores DEFRA 2025 valem a partir de 2025-01-01.
         CarbonImmutable::setTestNow('2024-06-01 08:00:00');
         $id = $this->postJson(self::MANIFESTS_URL, $this->payload())->json('data.id');
 
@@ -152,7 +151,6 @@ class ManifestFlowTest extends TestCase
             $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => $weight]);
         }
 
-        // MTR apenas emitido não entra no relatório.
         $this->postJson(self::MANIFESTS_URL, $this->payload(5000));
 
         $this->getJson('/api/reports/emissions?from=2026-11-01&to=2026-11-30')
@@ -162,9 +160,9 @@ class ManifestFlowTest extends TestCase
             ->assertJsonPath('data.0.generator', 'Indústria Exemplo')
             ->assertJsonPath('data.0.manifests', 2)
             ->assertJsonPath('data.0.weight_kg', 3000)
-            // Soma dos valores congelados (carreta): 300 t·km + 150 t·km
-            ->assertJsonPath('data.0.wtt_kg_co2e', 8.096)   // 5,397 + 2,699
-            ->assertJsonPath('data.0.ttw_kg_co2e', 34.664)  // 23,109 + 11,555
+
+            ->assertJsonPath('data.0.wtt_kg_co2e', 8.096)
+            ->assertJsonPath('data.0.ttw_kg_co2e', 34.664)
             ->assertJsonPath('data.0.kg_co2e', 42.76);
     }
 
@@ -175,7 +173,6 @@ class ManifestFlowTest extends TestCase
         $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta']);
         $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => 2000]);
 
-        // Uma revisão da fonte com vigência retroativa não muda o MTR já recebido.
         EmissionFactorModel::query()->create([
             'id' => fake()->uuid(), 'vehicle_type' => 'carreta', 'fuel' => 'diesel',
             'wtt_kg_co2e_per_tkm' => 1, 'ttw_kg_co2e_per_tkm' => 1,

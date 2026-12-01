@@ -131,7 +131,7 @@ class ManifestTest extends TestCase
 
         Manifest::issue(
             'id-1', '2026-000001',
-            $this->partner(PartnerRole::Transporter), // deveria ser gerador
+            $this->partner(PartnerRole::Transporter),
             $this->partner(PartnerRole::Transporter),
             $this->partner(PartnerRole::Receiver),
             [$this->paper()],
@@ -209,10 +209,9 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
         $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
 
-        // 1,2 t × 120 km = 144 t·km
         $emissions = $mtr->transportEmissions();
-        $this->assertSame(2.591, $emissions?->wttKgCo2e);   // 144 × 0,01799
-        $this->assertSame(11.092, $emissions?->ttwKgCo2e);  // 144 × 0,07703
+        $this->assertSame(2.591, $emissions?->wttKgCo2e);
+        $this->assertSame(11.092, $emissions?->ttwKgCo2e);
         $this->assertFalse($mtr->emissionsAreFinal());
     }
 
@@ -225,7 +224,6 @@ class ManifestTest extends TestCase
 
         $mtr->receive($this->t0->modify('+5 hours'), 1180.0);
 
-        // 1,18 t × 120 km = 141,6 t·km
         $this->assertTrue($mtr->emissionsAreFinal());
         $this->assertSame(13.454, $mtr->transportEmissions()?->totalKgCo2e());
         $this->assertSame(
@@ -247,7 +245,6 @@ class ManifestTest extends TestCase
             transportEmissions: new TransportEmissions(1.0, 2.0),
         );
 
-        // Mesmo que o fator ou a fórmula mudem, vale o que foi gravado no recebimento.
         $this->assertSame(3.0, $mtr->transportEmissions()?->totalKgCo2e());
     }
 

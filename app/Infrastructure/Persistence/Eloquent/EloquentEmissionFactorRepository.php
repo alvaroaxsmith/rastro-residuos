@@ -36,7 +36,6 @@ final class EloquentEmissionFactorRepository implements EmissionFactorRepository
             ->get();
 
         foreach ($models as $model) {
-            // Ordenado por valid_from: o último de cada tipo é o vigente.
             $latestByType[$model->vehicle_type.'|'.$model->fuel] = self::toDomain($model);
         }
 

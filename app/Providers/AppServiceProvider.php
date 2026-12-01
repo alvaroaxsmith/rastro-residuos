@@ -17,9 +17,6 @@ use App\Infrastructure\Support\SystemClock;
 use App\Infrastructure\Support\UuidGenerator;
 use Illuminate\Support\ServiceProvider;
 
-/**
- * Composition root: liga as interfaces do domínio/aplicação às implementações.
- */
 class AppServiceProvider extends ServiceProvider
 {
     /** @var array<class-string, class-string> */

@@ -9,10 +9,6 @@ use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestRepository;
 
-/**
- * Registra o recebimento do MTR no destinador, sinalizando divergência de
- * peso acima da tolerância.
- */
 final readonly class ReceiveManifest
 {
     public function __construct(

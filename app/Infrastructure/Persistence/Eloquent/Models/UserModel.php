@@ -9,9 +9,6 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
- * Usuário que se autentica na API. Pertence a uma empresa (partner) e age em
- * nome dela. O domínio não conhece usuários: recebe só o ator (ADR 0005).
- *
  * @property string $id
  * @property string $partner_id
  * @property string $name

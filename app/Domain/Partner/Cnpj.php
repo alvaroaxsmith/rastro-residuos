@@ -6,14 +6,6 @@ namespace App\Domain\Partner;
 
 use App\Domain\Shared\DomainRuleViolationException;
 
-/**
- * Value object de CNPJ.
- *
- * Aceita o formato numérico tradicional e o CNPJ alfanumérico (Receita
- * Federal, a partir de julho/2026): 12 caracteres [0-9A-Z] + 2 dígitos
- * verificadores numéricos. No cálculo, cada caractere vale ord(c) - 48,
- * o que mantém o resultado idêntico para CNPJs só com números.
- */
 final readonly class Cnpj
 {
     private function __construct(public string $value) {}
@@ -35,8 +27,6 @@ final readonly class Cnpj
             return false;
         }
 
-        // Sequências repetidas (00000000000000, 11111111111111...) passam no
-        // cálculo mas não são CNPJs válidos.
         if (preg_match('/^(\d)\1{13}$/', $cnpj)) {
             return false;
         }

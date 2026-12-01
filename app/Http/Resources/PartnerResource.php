@@ -8,9 +8,7 @@ use App\Domain\Partner\Partner;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/**
- * @property Partner $resource
- */
+/** @property Partner $resource */
 class PartnerResource extends JsonResource
 {
     /** @return array<string, mixed> */

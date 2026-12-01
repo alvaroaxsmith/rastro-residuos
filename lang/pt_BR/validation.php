@@ -2,12 +2,6 @@
 
 declare(strict_types=1);
 
-/*
-| Mensagens de validação em português para as regras que a API usa.
-| Base: `php artisan lang:publish` (lang/en/validation.php do Laravel).
-| Regras ausentes aqui caem no fallback em inglês do framework.
-*/
-
 return [
     'after_or_equal' => 'O campo :attribute deve ser uma data igual ou posterior a :date.',
     'array' => 'O campo :attribute deve ser uma lista.',
@@ -41,19 +35,16 @@ return [
     'uuid' => 'O campo :attribute deve ser um UUID válido.',
 
     'attributes' => [
-        // Autenticação
         'email' => 'e-mail',
         'password' => 'senha',
         'current_password' => 'senha atual',
         'device_name' => 'nome do dispositivo',
 
-        // Empresas
         'name' => 'nome',
         'cnpj' => 'CNPJ',
         'role' => 'papel',
         'hazardous_license' => 'licença para perigosos',
 
-        // MTR
         'generator_id' => 'gerador',
         'transporter_id' => 'transportador',
         'receiver_id' => 'destinador',
@@ -68,11 +59,9 @@ return [
         'received_weight_kg' => 'peso recebido (kg)',
         'reason' => 'motivo',
 
-        // Relatório
         'from' => 'data inicial',
         'to' => 'data final',
 
-        // Fatores de emissão
         'at' => 'data de referência',
     ],
 ];

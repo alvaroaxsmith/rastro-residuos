@@ -6,9 +6,6 @@ namespace App\Domain\Partner;
 
 use App\Domain\Shared\DomainRuleViolationException;
 
-/**
- * Empresa participante (gerador, transportador ou destinador).
- */
 final readonly class Partner
 {
     public function __construct(

@@ -25,6 +25,10 @@ leia ao criar uma classe, rota ou endpoint. O Pint já cobre formatação e `str
 - Um caso de uso por classe, com um único método público `handle()`.
 - Todo endpoint valida com FormRequest e lê a entrada com `string()`, `float()`,
   `boolean()`, `enum()`.
+- Código sem comentários. Docblock só com anotação de tipo que o Larastan
+  precisa (`/** @return array<string, mixed> */`). O porquê de uma decisão vai
+  para um ADR ou para a mensagem de commit; nos testes, o nome do teste e das
+  constantes explica a intenção.
 
 ## Fluxo de trabalho
 

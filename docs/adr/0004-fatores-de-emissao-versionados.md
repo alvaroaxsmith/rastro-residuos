@@ -36,12 +36,14 @@ A API usa o vocabulário do transportador brasileiro, mapeado para as classes
 do DEFRA em [`database/data/emission-factors.csv`](../../database/data/emission-factors.csv).
 O mapeamento é decisão nossa:
 
-| `vehicle_type` | Classe DEFRA | WTT | TTW |
-|---|---|---|---|
-| `vuc` | Rigid (>3.5 - 7.5 tonnes) | 0,12296 | 0,52761 |
-| `toco` | Rigid (>7.5 tonnes-17 tonnes) | 0,09246 | 0,36362 |
-| `truck` | Rigid (>17 tonnes) | 0,03736 | 0,17146 |
-| `carreta`, `bitrem`, `rodotrem` | Articulated (>33t) | 0,01799 | 0,07703 |
+| `vehicle_type` | Veículo típico | Classe DEFRA | WTT | TTW |
+|---|---|---|---|---|
+| `vuc` | Veículo Urbano de Carga | Rigid (>3.5 - 7.5 tonnes) | 0,12296 | 0,52761 |
+| `toco` | Caminhão de 2 eixos | Rigid (>7.5 tonnes-17 tonnes) | 0,09246 | 0,36362 |
+| `truck` | Caminhão de 3 eixos | Rigid (>17 tonnes) | 0,03736 | 0,17146 |
+| `carreta` | Cavalo mecânico + semirreboque | Articulated (>33t) | 0,01799 | 0,07703 |
+| `bitrem` | Cavalo + 2 semirreboques | Articulated (>33t) | 0,01799 | 0,07703 |
+| `rodotrem` | Cavalo + 2 semirreboques com dolly | Articulated (>33t) | 0,01799 | 0,07703 |
 
 ### O que o número inclui
 

@@ -10,7 +10,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Cada usuário pertence a exatamente uma empresa e age em nome dela (ADR 0005).
         Schema::create('users', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('partner_id')->constrained('partners');

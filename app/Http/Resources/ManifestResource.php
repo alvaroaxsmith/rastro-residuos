@@ -9,9 +9,7 @@ use App\Domain\Manifest\WasteItem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/**
- * @property Manifest $resource
- */
+/** @property Manifest $resource */
 class ManifestResource extends JsonResource
 {
     /** @return array<string, mixed> */
@@ -47,12 +45,7 @@ class ManifestResource extends JsonResource
         ];
     }
 
-    /**
-     * Nulo enquanto não há veículo; "estimada" em transporte (peso declarado);
-     * "final" depois do recebimento (peso recebido, valor congelado).
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function transportEmissions(Manifest $m): ?array
     {
         $emissions = $m->transportEmissions();

@@ -7,9 +7,6 @@ namespace App\Infrastructure\Persistence\Eloquent\Models;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
-/**
- * Trilha de auditoria: somente inserção. Alterar ou apagar um evento é bloqueado.
- */
 class ManifestEventModel extends Model
 {
     protected $table = 'manifest_events';

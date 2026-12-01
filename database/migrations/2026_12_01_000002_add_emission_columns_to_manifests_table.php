@@ -14,7 +14,6 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('manifests', function (Blueprint $table): void {
-            // Congelados no despacho (tipo e fator) e no recebimento (emissões).
             $table->string('vehicle_type', 20)->nullable()->after('vehicle_plate');
             $table->foreignUuid('emission_factor_id')->nullable()->after('vehicle_type')->constrained('emission_factors');
             $table->decimal('emissions_wtt_kg_co2e', 12, 3)->nullable()->after('received_weight_kg');
@@ -24,11 +23,6 @@ return new class extends Migration
         $this->backfillLegacyFactor();
     }
 
-    /**
-     * MTRs despachados antes dos fatores versionados recebem o fator único e
-     * ilustrativo que a API usava (ESG_TRANSPORT_FACTOR, padrão 0,1), sem a
-     * parcela WTT. Os recebidos têm as emissões congeladas com ele.
-     */
     public function backfillLegacyFactor(): void
     {
         $pending = DB::table('manifests')->whereNotNull('dispatched_at')->whereNull('emission_factor_id');

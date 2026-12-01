@@ -30,7 +30,6 @@ final class MeController
         ]]);
     }
 
-    /** Troca a senha e revoga os outros tokens do usuário; o atual continua válido. */
     public function updatePassword(UpdatePasswordRequest $request): Response
     {
         /** @var UserModel $user */

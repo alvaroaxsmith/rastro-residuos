@@ -38,12 +38,11 @@ final class EloquentManifestRepository implements ManifestRepository
                 'cancellation_reason' => $manifest->cancellationReason(),
                 'vehicle_type' => $manifest->vehicleType()?->value,
                 'emission_factor_id' => $manifest->emissionFactor()?->id,
-                // Só valores finais são gravados; a estimativa em transporte é calculada na leitura.
+
                 'emissions_wtt_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->wttKgCo2e : null,
                 'emissions_ttw_kg_co2e' => $manifest->emissionsAreFinal() ? $manifest->transportEmissions()?->ttwKgCo2e : null,
             ]);
 
-            // Itens são imutáveis depois da emissão: só gravamos na criação.
             if ($model->wasRecentlyCreated) {
                 foreach ($manifest->items as $item) {
                     ManifestItemModel::query()->create([
@@ -76,9 +75,6 @@ final class EloquentManifestRepository implements ManifestRepository
 
     public function nextNumber(int $year): string
     {
-        // Simples e suficiente para o exemplo; o índice único em `number`
-        // impede duplicidade. Em produção, uma tabela de sequência com
-        // lockForUpdate() evitaria a corrida entre emissões simultâneas.
         $count = ManifestModel::query()->where('number', 'like', "{$year}-%")->count();
 
         return sprintf('%d-%06d', $year, $count + 1);

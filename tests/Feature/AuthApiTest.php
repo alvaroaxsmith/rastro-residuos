@@ -68,7 +68,6 @@ class AuthApiTest extends TestCase
     public function rotas_protegidas_sem_token_retornam_401_em_json(): void
     {
         foreach (['/api/me', '/api/partners', '/api/manifests/qualquer', '/api/reports/emissions'] as $url) {
-            // Sem o header Accept: application/json, de propósito.
             $this->get($url)
                 ->assertUnauthorized()
                 ->assertExactJson(['message' => 'Não autenticado.']);

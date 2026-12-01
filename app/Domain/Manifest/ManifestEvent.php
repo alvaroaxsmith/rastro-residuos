@@ -6,10 +6,6 @@ namespace App\Domain\Manifest;
 
 use DateTimeImmutable;
 
-/**
- * Fato ocorrido com o MTR. Os eventos são gravados apenas por inserção
- * (append-only) e formam a trilha de auditoria do manifesto.
- */
 final readonly class ManifestEvent
 {
     public const ISSUED = 'manifesto.emitido';

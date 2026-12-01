@@ -44,6 +44,11 @@ prefixo que a distingue (`SystemClock`, `EloquentManifestRepository`).
 - `final readonly class` para objetos imutáveis: value objects, eventos,
   calculadoras e casos de uso. O agregado `Manifest` muda de status e por isso
   usa `readonly` só nas propriedades que não mudam.
+- **Sem comentários no código.** Nomes de classes, métodos, testes e constantes
+  carregam a intenção; o porquê das decisões fica nos ADRs e nas mensagens de
+  commit, onde não envelhece calado junto do código. Docblocks só existem para
+  anotações de tipo que o PHP não expressa e o Larastan precisa, como
+  `@return array<string, mixed>`, `@var UserModel` e `@property`.
 
 ### Camadas
 

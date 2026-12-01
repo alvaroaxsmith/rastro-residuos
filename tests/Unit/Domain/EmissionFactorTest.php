@@ -17,22 +17,20 @@ class EmissionFactorTest extends TestCase
     #[Test]
     public function calcula_producao_do_combustivel_e_escapamento_por_tonelada_km(): void
     {
-        // 2 t × 150 km = 300 t·km
         $emissions = $this->carreta()->emissionsFor(weightKg: 2000, distanceKm: 150);
 
-        $this->assertSame(5.397, $emissions->wttKgCo2e);   // 300 × 0,01799
-        $this->assertSame(23.109, $emissions->ttwKgCo2e);  // 300 × 0,07703
+        $this->assertSame(5.397, $emissions->wttKgCo2e);
+        $this->assertSame(23.109, $emissions->ttwKgCo2e);
         $this->assertSame(28.506, $emissions->totalKgCo2e());
     }
 
     #[Test]
     public function arredonda_as_emissoes_em_gramas(): void
     {
-        // 1,234 t × 7 km = 8,638 t·km
         $emissions = $this->carreta()->emissionsFor(weightKg: 1234, distanceKm: 7);
 
-        $this->assertSame(0.155, $emissions->wttKgCo2e);   // 0,15540
-        $this->assertSame(0.665, $emissions->ttwKgCo2e);   // 0,66538
+        $this->assertSame(0.155, $emissions->wttKgCo2e);
+        $this->assertSame(0.665, $emissions->ttwKgCo2e);
         $this->assertSame(0.82, $emissions->totalKgCo2e());
     }
 

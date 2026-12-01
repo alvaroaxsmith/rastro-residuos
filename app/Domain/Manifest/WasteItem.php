@@ -6,12 +6,6 @@ namespace App\Domain\Manifest;
 
 use App\Domain\Shared\DomainRuleViolationException;
 
-/**
- * Um resíduo declarado no manifesto.
- *
- * O código segue a Lista Brasileira de Resíduos (IBAMA), no formato
- * "XX YY ZZ"; códigos terminados em "*" indicam resíduo perigoso.
- */
 final readonly class WasteItem
 {
     public function __construct(
