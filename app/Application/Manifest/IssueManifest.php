@@ -7,6 +7,7 @@ namespace App\Application\Manifest;
 use App\Application\Shared\Clock;
 use App\Application\Shared\IdGenerator;
 use App\Application\Shared\NotFoundException;
+use App\Application\Shared\Transaction;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Manifest\WasteClass;
@@ -24,6 +25,7 @@ final readonly class IssueManifest
         private PartnerRepository $partners,
         private IdGenerator $ids,
         private Clock $clock,
+        private Transaction $transaction,
     ) {}
 
     /** @param  array<int, array{ibama_code: string, description: string, class: string, quantity_kg: float|int|string}>  $items */
@@ -41,27 +43,31 @@ final readonly class IssueManifest
         }
 
         $now = $this->clock->now();
+        $transporter = $this->partner($transporterId);
+        $receiver = $this->partner($receiverId);
 
-        $manifest = Manifest::issue(
-            by: $by,
-            id: $this->ids->generate(),
-            number: $this->manifests->nextNumber((int) $now->format('Y')),
-            generator: $generator,
-            transporter: $this->partner($transporterId),
-            receiver: $this->partner($receiverId),
-            items: array_map(fn (array $i) => new WasteItem(
-                ibamaCode: $i['ibama_code'],
-                description: $i['description'],
-                class: WasteClass::from($i['class']),
-                quantityKg: (float) $i['quantity_kg'],
-            ), $items),
-            distanceKm: $distanceKm,
-            at: $now,
-        );
+        return $this->transaction->run(function () use ($by, $now, $generator, $transporter, $receiver, $items, $distanceKm): Manifest {
+            $manifest = Manifest::issue(
+                by: $by,
+                id: $this->ids->generate(),
+                number: $this->manifests->reserveNumber((int) $now->format('Y')),
+                generator: $generator,
+                transporter: $transporter,
+                receiver: $receiver,
+                items: array_map(fn (array $i) => new WasteItem(
+                    ibamaCode: $i['ibama_code'],
+                    description: $i['description'],
+                    class: WasteClass::from($i['class']),
+                    quantityKg: (float) $i['quantity_kg'],
+                ), $items),
+                distanceKm: $distanceKm,
+                at: $now,
+            );
 
-        $this->manifests->save($manifest);
+            $this->manifests->save($manifest);
 
-        return $manifest;
+            return $manifest;
+        });
     }
 
     private function partner(string $id): Partner

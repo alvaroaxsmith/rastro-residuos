@@ -376,6 +376,7 @@ Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
 | Resíduo Classe I exige transportador **e** destinador licenciados | [`Manifest::issue`](app/Domain/Manifest/Manifest.php) |
 | Código IBAMA com `*` (perigoso) precisa ser Classe I | [`WasteItem`](app/Domain/Manifest/WasteItem.php) |
 | Só as transições do diagrama de status são permitidas, cada uma pelo seu papel | [`ManifestTransition`](app/Domain/Manifest/ManifestTransition.php) |
+| Número do MTR sequencial por ano, sem repetição nem buraco, mesmo com emissões simultâneas | [`EloquentManifestRepository::reserveNumber`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php), [`IssueManifest`](app/Application/Manifest/IssueManifest.php) |
 | Duas ações simultâneas no mesmo MTR: só a primeira vale, a outra recebe `409` | [`EloquentManifestRepository::save`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php) |
 | Datas coerentes (não recebe antes de despachar); se uma regra falha, o status não muda | [`Manifest`](app/Domain/Manifest/Manifest.php) |
 | Placa no padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`) | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php) |
@@ -444,8 +445,6 @@ testes contra um MySQL 8.4 real.
 
 ## Trade-offs e próximos passos
 
-- **Numeração do MTR** usa contagem + índice único. Em alta concorrência,
-  trocaria por tabela de sequência com `lockForUpdate()`.
 - **Fatores de emissão** vêm do DEFRA 2025, do Reino Unido, porque não há
   fonte brasileira oficial por tipo de veículo. Não há correção para o
   biodiesel brasileiro (B15), e bitrem e rodotrem usam o fator da carreta, o

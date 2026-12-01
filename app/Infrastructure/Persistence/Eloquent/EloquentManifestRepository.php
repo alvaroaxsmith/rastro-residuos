@@ -64,11 +64,17 @@ final class EloquentManifestRepository implements ManifestRepository
         return $model ? $this->toDomain($model) : null;
     }
 
-    public function nextNumber(int $year): string
+    public function reserveNumber(int $year): string
     {
-        $count = ManifestModel::query()->where('number', 'like', "{$year}-%")->count();
+        DB::table('manifest_number_sequences')->upsert(
+            ['year' => $year, 'last_number' => 1],
+            ['year'],
+            ['last_number' => DB::raw('last_number + 1')],
+        );
 
-        return sprintf('%d-%06d', $year, $count + 1);
+        $number = (int) DB::table('manifest_number_sequences')->where('year', $year)->value('last_number');
+
+        return sprintf('%d-%06d', $year, $number);
     }
 
     public function history(string $manifestId): array
