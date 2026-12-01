@@ -20,6 +20,7 @@ services:
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
+      APP_LOCALE: pt_BR
       APP_KEY: ${APP_KEY:?Defina APP_KEY no .env (veja "Como rodar" no README)}
       DB_CONNECTION: mysql
       DB_HOST: mysql
