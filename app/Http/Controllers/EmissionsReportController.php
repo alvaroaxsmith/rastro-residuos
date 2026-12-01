@@ -5,21 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Application\Report\EmissionsByGenerator;
+use App\Http\Requests\ShowEmissionsReportRequest;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 final class EmissionsReportController
 {
-    public function __invoke(Request $request, EmissionsByGenerator $report): JsonResponse
+    public function __invoke(ShowEmissionsReportRequest $request, EmissionsByGenerator $report): JsonResponse
     {
-        $data = $request->validate([
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date', 'after_or_equal:from'],
-        ]);
-
-        $from = CarbonImmutable::parse($data['from'])->startOfDay();
-        $to = CarbonImmutable::parse($data['to'])->endOfDay();
+        $from = CarbonImmutable::parse($request->string('from')->toString())->startOfDay();
+        $to = CarbonImmutable::parse($request->string('to')->toString())->endOfDay();
 
         return response()->json([
             'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],

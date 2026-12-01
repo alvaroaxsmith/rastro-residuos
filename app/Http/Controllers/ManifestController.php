@@ -11,10 +11,12 @@ use App\Application\Manifest\ReceiveManifest;
 use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
+use App\Http\Requests\CancelManifestRequest;
+use App\Http\Requests\DispatchManifestRequest;
+use App\Http\Requests\ReceiveManifestRequest;
 use App\Http\Requests\StoreManifestRequest;
 use App\Http\Resources\ManifestResource;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Controller fino: valida a entrada, chama o caso de uso e formata a saída.
@@ -24,11 +26,11 @@ final class ManifestController
     public function store(StoreManifestRequest $request, IssueManifest $issue): JsonResponse
     {
         $manifest = $issue->handle(
-            generatorId: (string) $request->input('generator_id'),
-            transporterId: (string) $request->input('transporter_id'),
-            receiverId: (string) $request->input('receiver_id'),
+            generatorId: $request->string('generator_id')->toString(),
+            transporterId: $request->string('transporter_id')->toString(),
+            receiverId: $request->string('receiver_id')->toString(),
             items: $request->validated('items'),
-            distanceKm: (float) $request->input('distance_km'),
+            distanceKm: $request->float('distance_km'),
         );
 
         return (new ManifestResource($manifest))->response()->setStatusCode(201);
@@ -39,25 +41,19 @@ final class ManifestController
         return new ManifestResource($manifests->findById($id) ?? throw NotFoundException::resource('MTR', $id));
     }
 
-    public function dispatch(string $id, Request $request, DispatchManifest $dispatchManifest): ManifestResource
+    public function dispatch(string $id, DispatchManifestRequest $request, DispatchManifest $dispatchManifest): ManifestResource
     {
-        $data = $request->validate(['vehicle_plate' => ['required', 'string', 'max:8']]);
-
-        return new ManifestResource($dispatchManifest->handle($id, $data['vehicle_plate']));
+        return new ManifestResource($dispatchManifest->handle($id, $request->string('vehicle_plate')->toString()));
     }
 
-    public function receive(string $id, Request $request, ReceiveManifest $receiveManifest): ManifestResource
+    public function receive(string $id, ReceiveManifestRequest $request, ReceiveManifest $receiveManifest): ManifestResource
     {
-        $data = $request->validate(['received_weight_kg' => ['required', 'numeric', 'gt:0']]);
-
-        return new ManifestResource($receiveManifest->handle($id, (float) $data['received_weight_kg']));
+        return new ManifestResource($receiveManifest->handle($id, $request->float('received_weight_kg')));
     }
 
-    public function cancel(string $id, Request $request, CancelManifest $cancelManifest): ManifestResource
+    public function cancel(string $id, CancelManifestRequest $request, CancelManifest $cancelManifest): ManifestResource
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
-
-        return new ManifestResource($cancelManifest->handle($id, $data['reason']));
+        return new ManifestResource($cancelManifest->handle($id, $request->string('reason')->toString()));
     }
 
     public function history(string $id, ManifestRepository $manifests): JsonResponse

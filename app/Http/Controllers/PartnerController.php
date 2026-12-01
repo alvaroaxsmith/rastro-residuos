@@ -17,7 +17,7 @@ final class PartnerController
 {
     public function index(Request $request, PartnerRepository $partners): JsonResponse
     {
-        $role = $request->filled('role') ? PartnerRole::tryFrom((string) $request->input('role')) : null;
+        $role = $request->enum('role', PartnerRole::class);
 
         return response()->json(['data' => array_map($this->present(...), $partners->all($role))]);
     }
@@ -25,9 +25,9 @@ final class PartnerController
     public function store(StorePartnerRequest $request, RegisterPartner $register): JsonResponse
     {
         $partner = $register->handle(
-            name: (string) $request->input('name'),
-            cnpj: (string) $request->input('cnpj'),
-            role: PartnerRole::from((string) $request->input('role')),
+            name: $request->string('name')->toString(),
+            cnpj: $request->string('cnpj')->toString(),
+            role: PartnerRole::from($request->string('role')->toString()),
             hazardousLicense: $request->boolean('hazardous_license'),
         );
 
