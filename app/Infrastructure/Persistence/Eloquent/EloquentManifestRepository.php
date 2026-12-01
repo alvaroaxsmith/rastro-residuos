@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Infrastructure\Persistence\Eloquent;
 
 use App\Domain\Manifest\Manifest;
@@ -18,7 +20,7 @@ final class EloquentManifestRepository implements ManifestRepository
 {
     public function save(Manifest $manifest): void
     {
-        DB::transaction(function () use ($manifest) {
+        DB::transaction(function () use ($manifest): void {
             $model = ManifestModel::query()->updateOrCreate(['id' => $manifest->id], [
                 'number' => $manifest->number,
                 'generator_id' => $manifest->generatorId,

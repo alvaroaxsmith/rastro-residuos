@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Http\Controllers\EmissionsReportController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\PartnerController;

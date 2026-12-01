@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Application\Shared\NotFound;
 use App\Domain\Manifest\InvalidTransition;
 use App\Domain\Shared\DomainRuleViolation;

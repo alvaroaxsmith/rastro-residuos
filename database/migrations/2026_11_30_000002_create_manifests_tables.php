@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -8,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('manifests', function (Blueprint $table) {
+        Schema::create('manifests', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->string('number', 20)->unique();
             $table->foreignUuid('generator_id')->constrained('partners');
@@ -25,7 +27,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('manifest_items', function (Blueprint $table) {
+        Schema::create('manifest_items', function (Blueprint $table): void {
             $table->id();
             $table->foreignUuid('manifest_id')->constrained('manifests')->cascadeOnDelete();
             $table->string('ibama_code', 10);
@@ -34,7 +36,7 @@ return new class extends Migration
             $table->decimal('quantity_kg', 12, 3);
         });
 
-        Schema::create('manifest_events', function (Blueprint $table) {
+        Schema::create('manifest_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignUuid('manifest_id')->constrained('manifests');
             $table->string('type', 50);

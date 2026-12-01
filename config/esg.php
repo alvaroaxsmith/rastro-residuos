@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     /*
     | Fator de emissão do transporte rodoviário de resíduos, em kg CO2e por
