@@ -12,7 +12,7 @@ interface ManifestRepository
 
     public function findById(string $id): ?Manifest;
 
-    public function nextNumber(int $year): string;
+    public function reserveNumber(int $year): string;
 
     /** @return ManifestEvent[] */
     public function history(string $manifestId): array;

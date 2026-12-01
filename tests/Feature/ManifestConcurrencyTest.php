@@ -116,9 +116,9 @@ class ManifestConcurrencyTest extends TestCase
                 return $this->inner->findById($id);
             }
 
-            public function nextNumber(int $year): string
+            public function reserveNumber(int $year): string
             {
-                return $this->inner->nextNumber($year);
+                return $this->inner->reserveNumber($year);
             }
 
             public function history(string $manifestId): array

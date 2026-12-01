@@ -8,10 +8,12 @@ use App\Application\Manifest\ReceiveManifest;
 use App\Application\Manifest\VisibleManifests;
 use App\Application\Shared\Clock;
 use App\Application\Shared\IdGenerator;
+use App\Application\Shared\Transaction;
 use App\Domain\Emission\EmissionFactorRepository;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Partner\PartnerRepository;
 use App\Domain\Shared\Actor;
+use App\Infrastructure\Persistence\DatabaseTransaction;
 use App\Infrastructure\Persistence\Eloquent\EloquentEmissionFactorRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentManifestRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentPartnerRepository;
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     public array $bindings = [
         Clock::class => SystemClock::class,
         IdGenerator::class => UuidGenerator::class,
+        Transaction::class => DatabaseTransaction::class,
         PartnerRepository::class => EloquentPartnerRepository::class,
         ManifestRepository::class => EloquentManifestRepository::class,
         EmissionFactorRepository::class => EloquentEmissionFactorRepository::class,
