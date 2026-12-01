@@ -68,6 +68,7 @@ class ManifestFlowTest extends TestCase
                 'source_reference' => 'HGV (all diesel) · Articulated (>33t) · Average laden',
                 'wtt_kg_co2e_per_tkm' => 0.01799,
                 'ttw_kg_co2e_per_tkm' => 0.07703,
+                'valid_from' => '2025-01-01',
             ]);
 
         CarbonImmutable::setTestNow('2026-11-30 13:00:00');

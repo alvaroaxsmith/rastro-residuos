@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\EmissionFactorController;
 use App\Http\Controllers\EmissionsReportController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\PartnerController;
@@ -27,5 +28,7 @@ Route::controller(ManifestController::class)
         Route::post('{id}/cancel', 'cancel')->name('cancel');
         Route::get('{id}/history', 'history')->name('history');
     });
+
+Route::get('emission-factors', [EmissionFactorController::class, 'index'])->name('emission-factors.index');
 
 Route::get('reports/emissions', EmissionsReportController::class)->name('reports.emissions');

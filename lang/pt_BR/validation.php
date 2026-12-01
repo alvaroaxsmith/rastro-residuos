@@ -62,5 +62,8 @@ return [
         // Relatório
         'from' => 'data inicial',
         'to' => 'data final',
+
+        // Fatores de emissão
+        'at' => 'data de referência',
     ],
 ];

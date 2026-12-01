@@ -26,6 +26,7 @@ class EmissionFactorResource extends JsonResource
             'source_reference' => $f->sourceReference,
             'wtt_kg_co2e_per_tkm' => $f->wttKgCo2ePerTkm,
             'ttw_kg_co2e_per_tkm' => $f->ttwKgCo2ePerTkm,
+            'valid_from' => $f->validFrom->format('Y-m-d'),
         ];
     }
 }
