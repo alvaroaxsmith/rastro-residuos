@@ -109,8 +109,7 @@ a fonte de cada número.
 
 ## Próximos passos
 
-- **Cadastro de veículos** (placa, tipo, combustível) ligado ao transportador,
-  para o despacho informar só a placa. Depende de autenticação.
+- ~~**Cadastro de veículos**~~: feito, ver [ADR 0007](0007-cadastro-de-veiculos.md).
 - **Outros combustíveis** (GNV, GNL, elétrico): exigem outra fonte, como o
   GLEC com autorização do Smart Freight Centre.
 - **Correção para o B15**, se surgir fonte oficial com fatores para a mistura
