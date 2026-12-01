@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Infrastructure\Persistence\Eloquent;
+
+use App\Domain\Manifest\Manifest;
+use App\Domain\Manifest\ManifestEvent;
+use App\Domain\Manifest\ManifestRepository;
+use App\Domain\Manifest\ManifestStatus;
+use App\Domain\Manifest\WasteClass;
+use App\Domain\Manifest\WasteItem;
+use App\Infrastructure\Persistence\Eloquent\Models\ManifestEventModel;
+use App\Infrastructure\Persistence\Eloquent\Models\ManifestItemModel;
+use App\Infrastructure\Persistence\Eloquent\Models\ManifestModel;
+use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
+
+final class EloquentManifestRepository implements ManifestRepository
+{
+    public function save(Manifest $manifest): void
+    {
+        DB::transaction(function () use ($manifest) {
+            $model = ManifestModel::query()->updateOrCreate(['id' => $manifest->id], [
+                'number' => $manifest->number,
+                'generator_id' => $manifest->generatorId,
+                'transporter_id' => $manifest->transporterId,
+                'receiver_id' => $manifest->receiverId,
+                'status' => $manifest->status()->value,
+                'distance_km' => $manifest->distanceKm,
+                'issued_at' => $manifest->issuedAt,
+                'dispatched_at' => $manifest->dispatchedAt(),
+                'vehicle_plate' => $manifest->vehiclePlate(),
+                'received_at' => $manifest->receivedAt(),
+                'received_weight_kg' => $manifest->receivedWeightKg(),
+                'cancellation_reason' => $manifest->cancellationReason(),
+            ]);
+
+            // Itens são imutáveis depois da emissão: só gravamos na criação.
+            if ($model->wasRecentlyCreated) {
+                foreach ($manifest->items as $item) {
+                    ManifestItemModel::query()->create([
+                        'manifest_id' => $manifest->id,
+                        'ibama_code' => $item->ibamaCode,
+                        'description' => $item->description,
+                        'waste_class' => $item->class->value,
+                        'quantity_kg' => $item->quantityKg,
+                    ]);
+                }
+            }
+
+            foreach ($manifest->releaseEvents() as $event) {
+                ManifestEventModel::query()->create([
+                    'manifest_id' => $manifest->id,
+                    'type' => $event->type,
+                    'payload' => $event->payload,
+                    'occurred_at' => $event->occurredAt,
+                ]);
+            }
+        });
+    }
+
+    public function findById(string $id): ?Manifest
+    {
+        $model = ManifestModel::query()->with('items')->find($id);
+
+        return $model ? $this->toDomain($model) : null;
+    }
+
+    public function nextNumber(int $year): string
+    {
+        // Simples e suficiente para o exemplo; o índice único em `number`
+        // impede duplicidade. Em produção, uma tabela de sequência com
+        // lockForUpdate() evitaria a corrida entre emissões simultâneas.
+        $count = ManifestModel::query()->where('number', 'like', "{$year}-%")->count();
+
+        return sprintf('%d-%06d', $year, $count + 1);
+    }
+
+    public function history(string $manifestId): array
+    {
+        return ManifestEventModel::query()
+            ->where('manifest_id', $manifestId)
+            ->orderBy('occurred_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ManifestEventModel $e) => new ManifestEvent($e->type, $e->occurred_at, $e->payload ?? []))
+            ->all();
+    }
+
+    public function receivedBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        return ManifestModel::query()
+            ->with('items')
+            ->where('status', ManifestStatus::Received->value)
+            ->whereBetween('received_at', [$from, $to])
+            ->get()
+            ->map(fn (ManifestModel $m) => $this->toDomain($m))
+            ->all();
+    }
+
+    private function toDomain(ManifestModel $model): Manifest
+    {
+        return Manifest::reconstitute(
+            id: $model->id,
+            number: $model->number,
+            generatorId: $model->generator_id,
+            transporterId: $model->transporter_id,
+            receiverId: $model->receiver_id,
+            items: $model->items->map(fn (ManifestItemModel $i) => new WasteItem(
+                ibamaCode: $i->ibama_code,
+                description: $i->description,
+                class: WasteClass::from($i->waste_class),
+                quantityKg: $i->quantity_kg,
+            ))->all(),
+            distanceKm: $model->distance_km,
+            issuedAt: $model->issued_at,
+            status: ManifestStatus::from($model->status),
+            dispatchedAt: $model->dispatched_at,
+            vehiclePlate: $model->vehicle_plate,
+            receivedAt: $model->received_at,
+            receivedWeightKg: $model->received_weight_kg,
+            cancellationReason: $model->cancellation_reason,
+        );
+    }
+}

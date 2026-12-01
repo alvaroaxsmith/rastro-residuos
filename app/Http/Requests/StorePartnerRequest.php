@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Domain\Partner\PartnerRole;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * Valida o formato da entrada. Regras de negócio (CNPJ válido, duplicidade)
+ * ficam no domínio/caso de uso.
+ */
+class StorePartnerRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'cnpj' => ['required', 'string', 'max:18'],
+            'role' => ['required', Rule::enum(PartnerRole::class)],
+            'hazardous_license' => ['sometimes', 'boolean'],
+        ];
+    }
+}
