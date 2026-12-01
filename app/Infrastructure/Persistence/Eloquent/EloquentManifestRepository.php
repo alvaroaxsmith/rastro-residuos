@@ -12,6 +12,7 @@ use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Manifest\ManifestStatus;
 use App\Domain\Manifest\WasteClass;
 use App\Domain\Manifest\WasteItem;
+use App\Domain\Shared\Actor;
 use App\Infrastructure\Persistence\Eloquent\Models\ManifestEventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\ManifestItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\ManifestModel;
@@ -61,6 +62,8 @@ final class EloquentManifestRepository implements ManifestRepository
                     'type' => $event->type,
                     'payload' => $event->payload,
                     'occurred_at' => $event->occurredAt,
+                    'actor_partner_id' => $event->actor?->partnerId,
+                    'actor_user_id' => $event->actor?->userId,
                 ]);
             }
         });
@@ -87,7 +90,12 @@ final class EloquentManifestRepository implements ManifestRepository
             ->orderBy('occurred_at')
             ->orderBy('id')
             ->get()
-            ->map(fn (ManifestEventModel $e) => new ManifestEvent($e->type, $e->occurred_at, $e->payload ?? []))
+            ->map(fn (ManifestEventModel $e) => new ManifestEvent(
+                $e->type,
+                $e->occurred_at,
+                $e->payload ?? [],
+                $e->actor_partner_id !== null && $e->actor_user_id !== null ? new Actor($e->actor_partner_id, $e->actor_user_id) : null,
+            ))
             ->all();
     }
 

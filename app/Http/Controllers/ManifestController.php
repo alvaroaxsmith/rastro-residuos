@@ -67,6 +67,10 @@ final class ManifestController
                 'type' => $e->type,
                 'occurred_at' => $e->occurredAt->format(DATE_ATOM),
                 'payload' => $e->payload,
+                'actor' => $e->actor === null ? null : [
+                    'partner_id' => $e->actor->partnerId,
+                    'user_id' => $e->actor->userId,
+                ],
             ], $showHistory->handle($actor, $id)),
         ]);
     }

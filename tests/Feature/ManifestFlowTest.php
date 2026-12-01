@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\EmissionFactorModel;
 use Carbon\CarbonImmutable;
 use Database\Seeders\EmissionFactorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Concerns\CreatesCompanies;
 use Tests\TestCase;
@@ -99,6 +100,34 @@ class ManifestFlowTest extends TestCase
             ->assertJsonPath('data.2.type', 'manifesto.recebido')
             ->assertJsonPath('data.2.payload.divergencia_acima_do_limite', true)
             ->assertJsonPath('data.2.payload.emissoes.total_kg_co2e', 25.655);
+    }
+
+    #[Test]
+    public function historico_mostra_a_empresa_e_o_usuario_que_fizeram_cada_acao(): void
+    {
+        $generatorUser = $this->actingAsCompany($this->generator);
+        $id = $this->postJson(self::MANIFESTS_URL, $this->payload())->json('data.id');
+
+        $transporterUser = $this->actingAsCompany($this->transporter);
+        $this->postJson("/api/manifests/{$id}/dispatch", self::CARRETA)->assertOk();
+
+        $this->getJson("/api/manifests/{$id}/history")
+            ->assertJsonPath('data.0.actor', ['partner_id' => $this->generator->id, 'user_id' => $generatorUser->id])
+            ->assertJsonPath('data.1.actor', ['partner_id' => $this->transporter->id, 'user_id' => $transporterUser->id]);
+    }
+
+    #[Test]
+    public function eventos_anteriores_a_autenticacao_aparecem_sem_ator(): void
+    {
+        $id = $this->issue();
+        DB::table('manifest_events')->insert([
+            'manifest_id' => $id,
+            'type' => 'manifesto.emitido',
+            'payload' => '{}',
+            'occurred_at' => '2026-11-29 08:00:00',
+        ]);
+
+        $this->getJson("/api/manifests/{$id}/history")->assertJsonPath('data.0.actor', null);
     }
 
     #[Test]
