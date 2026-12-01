@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Domain\Partner\PartnerRole;
 use App\Infrastructure\Persistence\Eloquent\Models\EmissionFactorModel;
 use Carbon\CarbonImmutable;
 use Database\Seeders\EmissionFactorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\CreatesCompanies;
 use Tests\TestCase;
 
 class ManifestFlowTest extends TestCase
 {
+    use CreatesCompanies;
     use RefreshDatabase;
 
     private const MANIFESTS_URL = '/api/manifests';
@@ -26,11 +29,13 @@ class ManifestFlowTest extends TestCase
         CarbonImmutable::setTestNow('2026-11-30 08:00:00');
         $this->seed(EmissionFactorSeeder::class);
 
+        $generator = $this->company('Indústria Exemplo', '11222333000181', PartnerRole::Generator);
         $this->ids = [
-            'generator_id' => $this->partner('Indústria Exemplo', '11222333000181', 'gerador'),
-            'transporter_id' => $this->partner('Transporte Verde', '11444777000161', 'transportador'),
-            'receiver_id' => $this->partner('Aterro Licenciado', '12345678000195', 'destinador'),
+            'generator_id' => $generator->id,
+            'transporter_id' => $this->company('Transporte Verde', '11444777000161', PartnerRole::Transporter)->id,
+            'receiver_id' => $this->company('Aterro Licenciado', '12345678000195', PartnerRole::Receiver)->id,
         ];
+        $this->actingAsCompany($generator);
     }
 
     protected function tearDown(): void
@@ -195,10 +200,5 @@ class ManifestFlowTest extends TestCase
                 'quantity_kg' => $weightKg,
             ]],
         ];
-    }
-
-    private function partner(string $name, string $cnpj, string $role): string
-    {
-        return $this->postJson('/api/partners', compact('name', 'cnpj', 'role'))->json('data.id');
     }
 }

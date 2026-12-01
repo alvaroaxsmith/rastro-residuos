@@ -11,8 +11,11 @@ declare(strict_types=1);
 return [
     'after_or_equal' => 'O campo :attribute deve ser uma data igual ou posterior a :date.',
     'array' => 'O campo :attribute deve ser uma lista.',
+    'confirmed' => 'A confirmação de :attribute não confere.',
+    'current_password' => 'A senha atual está incorreta.',
     'boolean' => 'O campo :attribute deve ser verdadeiro ou falso.',
     'date' => 'O campo :attribute deve ser uma data válida.',
+    'email' => 'O campo :attribute deve ser um e-mail válido.',
     'enum' => 'O valor selecionado para :attribute é inválido.',
     'gt' => [
         'array' => 'O campo :attribute deve ter mais de :value itens.',
@@ -38,6 +41,12 @@ return [
     'uuid' => 'O campo :attribute deve ser um UUID válido.',
 
     'attributes' => [
+        // Autenticação
+        'email' => 'e-mail',
+        'password' => 'senha',
+        'current_password' => 'senha atual',
+        'device_name' => 'nome do dispositivo',
+
         // Empresas
         'name' => 'nome',
         'cnpj' => 'CNPJ',

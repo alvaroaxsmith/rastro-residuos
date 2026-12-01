@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Domain\Partner\PartnerRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\CreatesCompanies;
 use Tests\TestCase;
 
-/**
- * Contrato de validação de formato: entrada malformada é rejeitada com 422
- * antes de chegar ao caso de uso.
- */
 class InputValidationTest extends TestCase
 {
+    use CreatesCompanies;
     use RefreshDatabase;
 
     private const MTR_ID = '019388a0-0000-7000-8000-000000000000';
 
     private const INVERTED_PERIOD_URL = '/api/reports/emissions?from=2026-11-30&to=2026-11-01';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAsCompany($this->company('Indústria Exemplo', '11222333000181', PartnerRole::Generator));
+    }
 
     #[Test]
     public function despacho_sem_placa_retorna_422(): void
