@@ -8,8 +8,8 @@ use App\Domain\Shared\DomainRuleViolationException;
 
 final class InvalidTransitionException extends DomainRuleViolationException
 {
-    public static function between(ManifestStatus $from, ManifestStatus $to): self
+    public static function of(ManifestTransition $transition, ManifestStatus $current): self
     {
-        return new self("Não é possível mudar o MTR de '{$from->value}' para '{$to->value}'.");
+        return new self("Não é possível mudar o MTR de '{$current->value}' para '{$transition->target()->value}'.");
     }
 }

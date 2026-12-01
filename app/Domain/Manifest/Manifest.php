@@ -137,15 +137,13 @@ final class Manifest
         VehicleType $vehicleType,
         EmissionFactor $emissionFactor,
     ): void {
-        $this->mustBe($by, $this->transporterId, 'Só o transportador do MTR pode despachá-lo.');
+        $this->begin(ManifestTransition::Dispatch, $by);
 
         $plate = strtoupper(str_replace(['-', ' '], '', $vehiclePlate));
 
         if (! preg_match('/^[A-Z]{3}\d[A-Z0-9]\d{2}$/', $plate)) {
             throw new DomainRuleViolationException("Placa de veículo inválida: {$vehiclePlate}.");
         }
-
-        $this->guardTransition(ManifestStatus::InTransit);
 
         if ($at < $this->issuedAt) {
             throw new DomainRuleViolationException('O despacho não pode ser anterior à emissão do MTR.');
@@ -159,13 +157,12 @@ final class Manifest
             throw new DomainRuleViolationException('O fator de emissão ainda não estava vigente na data do despacho.');
         }
 
-        $this->transitionTo(ManifestStatus::InTransit);
         $this->dispatchedAt = $at;
         $this->vehiclePlate = $plate;
         $this->vehicleType = $vehicleType;
         $this->emissionFactor = $emissionFactor;
 
-        $this->record(ManifestEvent::DISPATCHED, $at, [
+        $this->complete(ManifestTransition::Dispatch, $by, $at, [
             'placa' => $plate,
             'tipo_veiculo' => $vehicleType->value,
             'fator' => [
@@ -175,24 +172,21 @@ final class Manifest
                 'wtt_kg_co2e_por_tkm' => $emissionFactor->wttKgCo2ePerTkm,
                 'ttw_kg_co2e_por_tkm' => $emissionFactor->ttwKgCo2ePerTkm,
             ],
-        ], $by);
+        ]);
     }
 
     public function receive(Actor $by, DateTimeImmutable $at, float $receivedWeightKg, float $tolerance = 0.05): void
     {
-        $this->mustBe($by, $this->receiverId, 'Só o destinador do MTR pode registrar o recebimento.');
+        $this->begin(ManifestTransition::Receive, $by);
 
         if ($receivedWeightKg <= 0) {
             throw new DomainRuleViolationException('O peso recebido deve ser maior que zero.');
         }
 
-        $this->guardTransition(ManifestStatus::Received);
-
         if ($this->dispatchedAt !== null && $at < $this->dispatchedAt) {
             throw new DomainRuleViolationException('O recebimento não pode ser anterior ao despacho.');
         }
 
-        $this->transitionTo(ManifestStatus::Received);
         $this->receivedAt = $at;
         $this->receivedWeightKg = $receivedWeightKg;
 
@@ -212,21 +206,20 @@ final class Manifest
             ];
         }
 
-        $this->record(ManifestEvent::RECEIVED, $at, $payload, $by);
+        $this->complete(ManifestTransition::Receive, $by, $at, $payload);
     }
 
     public function cancel(Actor $by, DateTimeImmutable $at, string $reason): void
     {
-        $this->mustBe($by, $this->generatorId, 'Só o gerador do MTR pode cancelá-lo.');
+        $this->begin(ManifestTransition::Cancel, $by);
 
         if (mb_strlen(trim($reason)) < 10) {
             throw new DomainRuleViolationException('Informe o motivo do cancelamento (mínimo de 10 caracteres).');
         }
 
-        $this->transitionTo(ManifestStatus::Cancelled);
         $this->cancellationReason = trim($reason);
 
-        $this->record(ManifestEvent::CANCELLED, $at, ['motivo' => $this->cancellationReason], $by);
+        $this->complete(ManifestTransition::Cancel, $by, $at, ['motivo' => $this->cancellationReason]);
     }
 
     public function totalWeightKg(): float
@@ -316,24 +309,40 @@ final class Manifest
         return in_array($partnerId, [$this->generatorId, $this->transporterId, $this->receiverId], true);
     }
 
-    private function mustBe(Actor $by, string $partnerId, string $reason): void
+    /** @return ManifestTransition[] */
+    public function availableTransitionsFor(Actor $viewer): array
     {
-        if ($by->partnerId !== $partnerId) {
-            throw ActionNotAllowedException::because($reason);
+        return array_values(array_filter(
+            ManifestTransition::cases(),
+            fn (ManifestTransition $t) => $t->source() === $this->status && $this->isPerformer($viewer, $t),
+        ));
+    }
+
+    private function begin(ManifestTransition $transition, Actor $by): void
+    {
+        if (! $this->isPerformer($by, $transition)) {
+            throw ActionNotAllowedException::because($transition->notAllowedMessage());
+        }
+
+        if ($this->status !== $transition->source()) {
+            throw InvalidTransitionException::of($transition, $this->status);
         }
     }
 
-    private function guardTransition(ManifestStatus $next): void
+    /** @param array<string, mixed> $payload */
+    private function complete(ManifestTransition $transition, Actor $by, DateTimeImmutable $at, array $payload): void
     {
-        if (! $this->status->canTransitionTo($next)) {
-            throw InvalidTransitionException::between($this->status, $next);
-        }
+        $this->status = $transition->target();
+        $this->record($transition->eventType(), $at, $payload, $by);
     }
 
-    private function transitionTo(ManifestStatus $next): void
+    private function isPerformer(Actor $actor, ManifestTransition $transition): bool
     {
-        $this->guardTransition($next);
-        $this->status = $next;
+        return $actor->partnerId === match ($transition->performedBy()) {
+            PartnerRole::Generator => $this->generatorId,
+            PartnerRole::Transporter => $this->transporterId,
+            PartnerRole::Receiver => $this->receiverId,
+        };
     }
 
     /** @param array<string, mixed> $payload */

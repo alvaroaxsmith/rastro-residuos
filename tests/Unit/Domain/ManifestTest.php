@@ -12,6 +12,7 @@ use App\Domain\Manifest\InvalidTransitionException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestStatus;
+use App\Domain\Manifest\ManifestTransition;
 use App\Domain\Manifest\WasteClass;
 use App\Domain\Manifest\WasteItem;
 use App\Domain\Partner\Cnpj;
@@ -322,6 +323,71 @@ class ManifestTest extends TestCase
         $actors = array_map(fn ($e) => $e->actor, $mtr->releaseEvents());
 
         $this->assertEquals([$this->generatorActor(), $this->transporterActor(), $this->receiverActor()], $actors);
+    }
+
+    #[Test]
+    public function acoes_disponiveis_dependem_do_status_e_do_papel_de_quem_consulta(): void
+    {
+        $mtr = $this->issue();
+
+        $this->assertSame([ManifestTransition::Cancel], $mtr->availableTransitionsFor($this->generatorActor()));
+        $this->assertSame([ManifestTransition::Dispatch], $mtr->availableTransitionsFor($this->transporterActor()));
+        $this->assertSame([], $mtr->availableTransitionsFor($this->receiverActor()));
+        $this->assertSame([], $mtr->availableTransitionsFor(new Actor('outra-empresa-id', 'u-outro')));
+
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+        $this->assertSame([], $mtr->availableTransitionsFor($this->generatorActor()));
+        $this->assertSame([ManifestTransition::Receive], $mtr->availableTransitionsFor($this->receiverActor()));
+
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+2 hours'), 1200.0);
+        foreach ([$this->generatorActor(), $this->transporterActor(), $this->receiverActor()] as $actor) {
+            $this->assertSame([], $mtr->availableTransitionsFor($actor));
+        }
+    }
+
+    #[Test]
+    public function status_e_verificado_antes_dos_dados_da_acao(): void
+    {
+        $mtr = $this->issue();
+        $mtr->cancel($this->generatorActor(), $this->t0, 'Coleta remarcada pelo cliente');
+
+        foreach ([
+            'despacho com placa inválida' => fn () => $mtr->dispatch($this->transporterActor(), $this->t0, 'placa?', VehicleType::Carreta, $this->carretaFactor()),
+            'cancelamento sem motivo' => fn () => $mtr->cancel($this->generatorActor(), $this->t0, ''),
+        ] as $case => $action) {
+            try {
+                $action();
+                $this->fail("{$case}: deveria ser recusado");
+            } catch (InvalidTransitionException) {
+                $this->addToAssertionCount(1);
+            } catch (DomainRuleViolationException $e) {
+                $this->fail("{$case}: recusou pelo dado ('{$e->getMessage()}') antes de recusar pelo status");
+            }
+        }
+    }
+
+    #[Test]
+    public function papel_e_verificado_antes_do_status(): void
+    {
+        $mtr = $this->issue();
+        $mtr->cancel($this->generatorActor(), $this->t0, 'Coleta remarcada pelo cliente');
+
+        $this->expectException(ActionNotAllowedException::class);
+        $mtr->dispatch($this->generatorActor(), $this->t0, 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+    }
+
+    #[Test]
+    public function cada_transicao_registra_o_seu_evento(): void
+    {
+        $mtr = $this->issue();
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'ABC1234');
+        $mtr->receive($this->receiverActor(), $this->t0->modify('+2 hours'), 1200.0);
+
+        $this->assertSame(
+            [ManifestEvent::ISSUED, ManifestTransition::Dispatch->eventType(), ManifestTransition::Receive->eventType()],
+            array_map(fn (ManifestEvent $e) => $e->type, $mtr->releaseEvents()),
+        );
+        $this->assertSame(3, $mtr->version());
     }
 
     private function generatorActor(): Actor
