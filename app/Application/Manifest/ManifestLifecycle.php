@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Manifest;
 
 use App\Application\Shared\Clock;
-use App\Application\Shared\NotFound;
+use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestRepository;
 
@@ -43,7 +43,7 @@ final readonly class ManifestLifecycle
     private function apply(string $manifestId, callable $action): Manifest
     {
         $manifest = $this->manifests->findById($manifestId)
-            ?? throw NotFound::resource('MTR', $manifestId);
+            ?? throw NotFoundException::resource('MTR', $manifestId);
 
         $action($manifest);
         $this->manifests->save($manifest);

@@ -6,7 +6,7 @@ namespace App\Domain\Manifest;
 
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 
 /**
@@ -55,11 +55,11 @@ final class Manifest
         $receiver->mustHaveRole(PartnerRole::Receiver);
 
         if ($items === []) {
-            throw new DomainRuleViolation('O MTR precisa de pelo menos um resíduo.');
+            throw new DomainRuleViolationException('O MTR precisa de pelo menos um resíduo.');
         }
 
         if ($distanceKm <= 0) {
-            throw new DomainRuleViolation('A distância do transporte deve ser maior que zero.');
+            throw new DomainRuleViolationException('A distância do transporte deve ser maior que zero.');
         }
 
         $hasHazardous = array_filter($items, fn (WasteItem $i) => $i->class->isHazardous()) !== [];
@@ -67,7 +67,7 @@ final class Manifest
         if ($hasHazardous) {
             foreach ([$transporter, $receiver] as $partner) {
                 if (! $partner->hazardousLicense) {
-                    throw new DomainRuleViolation(
+                    throw new DomainRuleViolationException(
                         "A empresa {$partner->name} não possui licença para resíduos perigosos (Classe I)."
                     );
                 }
@@ -128,13 +128,13 @@ final class Manifest
 
         // Placa antiga (ABC1234) ou Mercosul (ABC1D23).
         if (! preg_match('/^[A-Z]{3}\d[A-Z0-9]\d{2}$/', $plate)) {
-            throw new DomainRuleViolation("Placa de veículo inválida: {$vehiclePlate}.");
+            throw new DomainRuleViolationException("Placa de veículo inválida: {$vehiclePlate}.");
         }
 
         $this->guardTransition(ManifestStatus::InTransit);
 
         if ($at < $this->issuedAt) {
-            throw new DomainRuleViolation('O despacho não pode ser anterior à emissão do MTR.');
+            throw new DomainRuleViolationException('O despacho não pode ser anterior à emissão do MTR.');
         }
 
         $this->transitionTo(ManifestStatus::InTransit);
@@ -150,13 +150,13 @@ final class Manifest
     public function receive(DateTimeImmutable $at, float $receivedWeightKg, float $tolerance = 0.05): void
     {
         if ($receivedWeightKg <= 0) {
-            throw new DomainRuleViolation('O peso recebido deve ser maior que zero.');
+            throw new DomainRuleViolationException('O peso recebido deve ser maior que zero.');
         }
 
         $this->guardTransition(ManifestStatus::Received);
 
         if ($this->dispatchedAt !== null && $at < $this->dispatchedAt) {
-            throw new DomainRuleViolation('O recebimento não pode ser anterior ao despacho.');
+            throw new DomainRuleViolationException('O recebimento não pode ser anterior ao despacho.');
         }
 
         $this->transitionTo(ManifestStatus::Received);
@@ -175,7 +175,7 @@ final class Manifest
     public function cancel(DateTimeImmutable $at, string $reason): void
     {
         if (mb_strlen(trim($reason)) < 10) {
-            throw new DomainRuleViolation('Informe o motivo do cancelamento (mínimo de 10 caracteres).');
+            throw new DomainRuleViolationException('Informe o motivo do cancelamento (mínimo de 10 caracteres).');
         }
 
         $this->transitionTo(ManifestStatus::Cancelled);
@@ -245,7 +245,7 @@ final class Manifest
     private function guardTransition(ManifestStatus $next): void
     {
         if (! $this->status->canTransitionTo($next)) {
-            throw InvalidTransition::between($this->status, $next);
+            throw InvalidTransitionException::between($this->status, $next);
         }
     }
 

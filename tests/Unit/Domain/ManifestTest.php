@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Domain;
 
-use App\Domain\Manifest\InvalidTransition;
+use App\Domain\Manifest\InvalidTransitionException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestStatus;
@@ -13,7 +13,7 @@ use App\Domain\Manifest\WasteItem;
 use App\Domain\Partner\Cnpj;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -75,7 +75,7 @@ class ManifestTest extends TestCase
     {
         $mtr = $this->issue();
 
-        $this->expectException(InvalidTransition::class);
+        $this->expectException(InvalidTransitionException::class);
         $mtr->receive($this->t0->modify('+1 hour'), 1200.0);
     }
 
@@ -85,7 +85,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
         $mtr->dispatch($this->t0->modify('+1 hour'), 'ABC1234');
 
-        $this->expectException(InvalidTransition::class);
+        $this->expectException(InvalidTransitionException::class);
         $mtr->cancel($this->t0->modify('+2 hours'), 'Cliente desistiu da coleta');
     }
 
@@ -98,7 +98,7 @@ class ManifestTest extends TestCase
         try {
             $mtr->receive($this->t0->modify('+1 hour'), 1200.0);
             $this->fail('Deveria rejeitar recebimento anterior ao despacho');
-        } catch (DomainRuleViolation) {
+        } catch (DomainRuleViolationException) {
             $this->assertSame(ManifestStatus::InTransit, $mtr->status());
         }
     }
@@ -106,7 +106,7 @@ class ManifestTest extends TestCase
     #[Test]
     public function residuo_perigoso_exige_transportador_e_destinador_licenciados(): void
     {
-        $this->expectException(DomainRuleViolation::class);
+        $this->expectException(DomainRuleViolationException::class);
         $this->expectExceptionMessageMatches('/licença para resíduos perigosos/');
 
         Manifest::issue(
@@ -123,7 +123,7 @@ class ManifestTest extends TestCase
     #[Test]
     public function rejeita_empresa_no_papel_errado(): void
     {
-        $this->expectException(DomainRuleViolation::class);
+        $this->expectException(DomainRuleViolationException::class);
 
         Manifest::issue(
             'id-1', '2026-000001',
@@ -139,7 +139,7 @@ class ManifestTest extends TestCase
     #[Test]
     public function codigo_com_asterisco_precisa_ser_classe_i(): void
     {
-        $this->expectException(DomainRuleViolation::class);
+        $this->expectException(DomainRuleViolationException::class);
 
         new WasteItem('16 06 01*', 'Baterias', WasteClass::NonInertNonHazardous, 10);
     }
@@ -149,7 +149,7 @@ class ManifestTest extends TestCase
     {
         $mtr = $this->issue();
 
-        $this->expectException(DomainRuleViolation::class);
+        $this->expectException(DomainRuleViolationException::class);
         $mtr->cancel($this->t0, 'erro');
     }
 

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Manifest;
 
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 
 /**
  * Tentativa de mudar o status do MTR fora do fluxo permitido. Mapeada para HTTP 409.
  */
-final class InvalidTransition extends DomainRuleViolation
+final class InvalidTransitionException extends DomainRuleViolationException
 {
     public static function between(ManifestStatus $from, ManifestStatus $to): self
     {

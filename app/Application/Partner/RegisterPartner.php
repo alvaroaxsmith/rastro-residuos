@@ -9,7 +9,7 @@ use App\Domain\Partner\Cnpj;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRepository;
 use App\Domain\Partner\PartnerRole;
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 
 final readonly class RegisterPartner
 {
@@ -23,7 +23,7 @@ final readonly class RegisterPartner
         $cnpj = Cnpj::fromString($cnpj);
 
         if ($this->partners->findByCnpj($cnpj) !== null) {
-            throw new DomainRuleViolation("CNPJ {$cnpj->formatted()} já está cadastrado.");
+            throw new DomainRuleViolationException("CNPJ {$cnpj->formatted()} já está cadastrado.");
         }
 
         $partner = new Partner($this->ids->generate(), trim($name), $cnpj, $role, $hazardousLicense);

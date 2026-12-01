@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Manifest;
 
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 
 /**
  * Um resíduo declarado no manifesto.
@@ -21,19 +21,19 @@ final readonly class WasteItem
         public float $quantityKg,
     ) {
         if (! preg_match('/^\d{2} \d{2} \d{2}\*?$/', $ibamaCode)) {
-            throw new DomainRuleViolation("Código IBAMA inválido: {$ibamaCode}. Use o formato '15 01 10' ou '15 01 10*'.");
+            throw new DomainRuleViolationException("Código IBAMA inválido: {$ibamaCode}. Use o formato '15 01 10' ou '15 01 10*'.");
         }
 
         if (str_ends_with($ibamaCode, '*') && ! $class->isHazardous()) {
-            throw new DomainRuleViolation("O código {$ibamaCode} indica resíduo perigoso e deve ser Classe I.");
+            throw new DomainRuleViolationException("O código {$ibamaCode} indica resíduo perigoso e deve ser Classe I.");
         }
 
         if ($quantityKg <= 0) {
-            throw new DomainRuleViolation('A quantidade do resíduo deve ser maior que zero.');
+            throw new DomainRuleViolationException('A quantidade do resíduo deve ser maior que zero.');
         }
 
         if (trim($description) === '') {
-            throw new DomainRuleViolation('A descrição do resíduo é obrigatória.');
+            throw new DomainRuleViolationException('A descrição do resíduo é obrigatória.');
         }
     }
 }

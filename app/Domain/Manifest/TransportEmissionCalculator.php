@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Manifest;
 
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 
 /**
  * Estima as emissões do transporte de um MTR (escopo 3, categoria 4/9 do
@@ -15,7 +15,7 @@ final readonly class TransportEmissionCalculator
     public function __construct(private float $factorKgCo2ePerTonKm)
     {
         if ($factorKgCo2ePerTonKm <= 0) {
-            throw new DomainRuleViolation('O fator de emissão deve ser maior que zero.');
+            throw new DomainRuleViolationException('O fator de emissão deve ser maior que zero.');
         }
     }
 

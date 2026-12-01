@@ -9,7 +9,7 @@ use App\Domain\Manifest\ManifestStatus;
 use App\Domain\Manifest\TransportEmissionCalculator;
 use App\Domain\Manifest\WasteClass;
 use App\Domain\Manifest\WasteItem;
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -37,7 +37,7 @@ class TransportEmissionCalculatorTest extends TestCase
     #[Test]
     public function fator_precisa_ser_positivo(): void
     {
-        $this->expectException(DomainRuleViolation::class);
+        $this->expectException(DomainRuleViolationException::class);
 
         new TransportEmissionCalculator(0);
     }

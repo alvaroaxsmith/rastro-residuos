@@ -6,7 +6,7 @@ namespace App\Application\Manifest;
 
 use App\Application\Shared\Clock;
 use App\Application\Shared\IdGenerator;
-use App\Application\Shared\NotFound;
+use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\Manifest;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Manifest\WasteClass;
@@ -58,6 +58,6 @@ final readonly class IssueManifest
 
     private function partner(string $id): Partner
     {
-        return $this->partners->findById($id) ?? throw NotFound::resource('Empresa', $id);
+        return $this->partners->findById($id) ?? throw NotFoundException::resource('Empresa', $id);
     }
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Application\Partner\RegisterPartner;
-use App\Application\Shared\NotFound;
+use App\Application\Shared\NotFoundException;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRepository;
 use App\Domain\Partner\PartnerRole;
@@ -36,7 +36,7 @@ final class PartnerController
 
     public function show(string $id, PartnerRepository $partners): JsonResponse
     {
-        $partner = $partners->findById($id) ?? throw NotFound::resource('Empresa', $id);
+        $partner = $partners->findById($id) ?? throw NotFoundException::resource('Empresa', $id);
 
         return response()->json(['data' => $this->present($partner)]);
     }

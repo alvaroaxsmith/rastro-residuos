@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Domain;
 
 use App\Domain\Partner\Cnpj;
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -32,7 +32,7 @@ class CnpjTest extends TestCase
     #[DataProvider('invalidos')]
     public function rejeita_cnpj_invalido(string $cnpj): void
     {
-        $this->expectException(DomainRuleViolation::class);
+        $this->expectException(DomainRuleViolationException::class);
 
         Cnpj::fromString($cnpj);
     }

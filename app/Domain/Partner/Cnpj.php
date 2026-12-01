@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Partner;
 
-use App\Domain\Shared\DomainRuleViolation;
+use App\Domain\Shared\DomainRuleViolationException;
 
 /**
  * Value object de CNPJ.
@@ -23,7 +23,7 @@ final readonly class Cnpj
         $normalized = strtoupper(preg_replace('/[^0-9A-Za-z]/', '', $raw) ?? '');
 
         if (! self::isValid($normalized)) {
-            throw new DomainRuleViolation("CNPJ inválido: {$raw}");
+            throw new DomainRuleViolationException("CNPJ inválido: {$raw}");
         }
 
         return new self($normalized);

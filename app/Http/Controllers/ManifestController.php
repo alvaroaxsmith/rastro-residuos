@@ -6,7 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Application\Manifest\IssueManifest;
 use App\Application\Manifest\ManifestLifecycle;
-use App\Application\Shared\NotFound;
+use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
 use App\Http\Requests\StoreManifestRequest;
@@ -34,7 +34,7 @@ final class ManifestController
 
     public function show(string $id, ManifestRepository $manifests): ManifestResource
     {
-        return new ManifestResource($manifests->findById($id) ?? throw NotFound::resource('MTR', $id));
+        return new ManifestResource($manifests->findById($id) ?? throw NotFoundException::resource('MTR', $id));
     }
 
     public function dispatch(string $id, Request $request, ManifestLifecycle $lifecycle): ManifestResource
@@ -60,7 +60,7 @@ final class ManifestController
 
     public function history(string $id, ManifestRepository $manifests): JsonResponse
     {
-        $manifests->findById($id) ?? throw NotFound::resource('MTR', $id);
+        $manifests->findById($id) ?? throw NotFoundException::resource('MTR', $id);
 
         return response()->json([
             'data' => array_map(fn (ManifestEvent $e) => [
