@@ -18,18 +18,33 @@ class InputValidationTest extends TestCase
 
     private const MTR_ID = '019388a0-0000-7000-8000-000000000000';
 
+    private const INVERTED_PERIOD_URL = '/api/reports/emissions?from=2026-11-30&to=2026-11-01';
+
     #[Test]
     public function despacho_sem_placa_retorna_422(): void
     {
-        $this->postJson('/api/manifests/'.self::MTR_ID.'/dispatch', [])
+        $this->postJson($this->mtrUrl('dispatch'), [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('vehicle_plate');
     }
 
     #[Test]
+    public function mensagens_de_validacao_saem_em_portugues_com_nome_do_campo(): void
+    {
+        $this->postJson($this->mtrUrl('dispatch'), [])
+            ->assertJsonValidationErrors(['vehicle_plate' => 'O campo placa do veículo é obrigatório.']);
+
+        $this->postJson($this->mtrUrl('receive'), ['received_weight_kg' => 0])
+            ->assertJsonValidationErrors(['received_weight_kg' => 'O campo peso recebido (kg) deve ser maior que 0.']);
+
+        $this->getJson(self::INVERTED_PERIOD_URL)
+            ->assertJsonValidationErrors(['to' => 'O campo data final deve ser uma data igual ou posterior a data inicial.']);
+    }
+
+    #[Test]
     public function despacho_com_placa_longa_demais_retorna_422(): void
     {
-        $this->postJson('/api/manifests/'.self::MTR_ID.'/dispatch', ['vehicle_plate' => 'ABC-12345'])
+        $this->postJson($this->mtrUrl('dispatch'), ['vehicle_plate' => 'ABC-12345'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('vehicle_plate');
     }
@@ -37,7 +52,7 @@ class InputValidationTest extends TestCase
     #[Test]
     public function recebimento_com_peso_zero_retorna_422(): void
     {
-        $this->postJson('/api/manifests/'.self::MTR_ID.'/receive', ['received_weight_kg' => 0])
+        $this->postJson($this->mtrUrl('receive'), ['received_weight_kg' => 0])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('received_weight_kg');
     }
@@ -45,7 +60,7 @@ class InputValidationTest extends TestCase
     #[Test]
     public function recebimento_com_peso_nao_numerico_retorna_422(): void
     {
-        $this->postJson('/api/manifests/'.self::MTR_ID.'/receive', ['received_weight_kg' => 'muito'])
+        $this->postJson($this->mtrUrl('receive'), ['received_weight_kg' => 'muito'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('received_weight_kg');
     }
@@ -53,7 +68,7 @@ class InputValidationTest extends TestCase
     #[Test]
     public function cancelamento_sem_motivo_retorna_422(): void
     {
-        $this->postJson('/api/manifests/'.self::MTR_ID.'/cancel', [])
+        $this->postJson($this->mtrUrl('cancel'), [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('reason');
     }
@@ -69,8 +84,13 @@ class InputValidationTest extends TestCase
     #[Test]
     public function relatorio_com_periodo_invertido_retorna_422(): void
     {
-        $this->getJson('/api/reports/emissions?from=2026-11-30&to=2026-11-01')
+        $this->getJson(self::INVERTED_PERIOD_URL)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to');
+    }
+
+    private function mtrUrl(string $action): string
+    {
+        return '/api/manifests/'.self::MTR_ID.'/'.$action;
     }
 }

@@ -24,6 +24,7 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="APP_LOCALE" value="pt_BR"/>
         <!-- Sem force: no CI as variáveis do MySQL sobrescrevem estes valores. -->
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
