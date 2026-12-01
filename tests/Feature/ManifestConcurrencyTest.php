@@ -14,6 +14,7 @@ use App\Domain\Manifest\ManifestStatus;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
 use App\Domain\Shared\Actor;
+use App\Domain\Vehicle\Vehicle;
 use App\Infrastructure\Persistence\Eloquent\Models\ManifestEventModel;
 use Carbon\CarbonImmutable;
 use Database\Seeders\EmissionFactorSeeder;
@@ -36,6 +37,8 @@ class ManifestConcurrencyTest extends TestCase
 
     private ManifestRepository $manifests;
 
+    private Vehicle $vehicle;
+
     private string $manifestId;
 
     protected function setUp(): void
@@ -49,6 +52,7 @@ class ManifestConcurrencyTest extends TestCase
         $this->transporter = $this->company('Transporte Verde', '11444777000161', PartnerRole::Transporter);
         $receiver = $this->company('Aterro Licenciado', '12345678000195', PartnerRole::Receiver);
         $this->manifests = $this->app->make(ManifestRepository::class);
+        $this->vehicle = $this->vehicleOf($this->transporter);
 
         $this->manifestId = $this->as($this->generator)->postJson('/api/manifests', [
             'transporter_id' => $this->transporter->id,
@@ -70,7 +74,7 @@ class ManifestConcurrencyTest extends TestCase
         $seenByTransporter = $this->load();
         $seenByGenerator = $this->load();
 
-        $seenByTransporter->dispatch($this->actor($this->transporter), $this->now(), 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+        $seenByTransporter->dispatch($this->actor($this->transporter), $this->now(), $this->vehicle, $this->carretaFactor());
         $seenByGenerator->cancel($this->actor($this->generator), $this->now(), 'Coleta remarcada pelo cliente');
 
         $this->manifests->save($seenByTransporter);
@@ -91,7 +95,7 @@ class ManifestConcurrencyTest extends TestCase
     public function transicoes_em_sequencia_no_mesmo_mtr_sao_aceitas(): void
     {
         $mtr = $this->load();
-        $mtr->dispatch($this->actor($this->transporter), $this->now(), 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+        $mtr->dispatch($this->actor($this->transporter), $this->now(), $this->vehicle, $this->carretaFactor());
         $this->manifests->save($mtr);
 
         $reloaded = $this->load();
@@ -142,7 +146,7 @@ class ManifestConcurrencyTest extends TestCase
     public function mtr_anterior_ao_controle_de_versao_recebe_a_versao_pela_trilha_de_auditoria(): void
     {
         $mtr = $this->load();
-        $mtr->dispatch($this->actor($this->transporter), $this->now(), 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+        $mtr->dispatch($this->actor($this->transporter), $this->now(), $this->vehicle, $this->carretaFactor());
         $this->manifests->save($mtr);
         DB::table('manifests')->update(['version' => 0]);
 

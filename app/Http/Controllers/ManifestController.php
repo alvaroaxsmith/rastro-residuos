@@ -10,7 +10,6 @@ use App\Application\Manifest\IssueManifest;
 use App\Application\Manifest\ReceiveManifest;
 use App\Application\Manifest\ShowManifest;
 use App\Application\Manifest\ShowManifestHistory;
-use App\Domain\Emission\VehicleType;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Shared\Actor;
 use App\Http\Requests\CancelManifestRequest;
@@ -42,12 +41,10 @@ final class ManifestController
 
     public function dispatch(string $id, DispatchManifestRequest $request, Actor $actor, DispatchManifest $dispatchManifest): ManifestResource
     {
-        return new ManifestResource($dispatchManifest->handle(
+        return new ManifestResource(
+            $dispatchManifest->handle($actor, $id, $request->string('vehicle_plate')->toString()),
             $actor,
-            $id,
-            $request->string('vehicle_plate')->toString(),
-            VehicleType::from($request->string('vehicle_type')->toString()),
-        ), $actor);
+        );
     }
 
     public function receive(string $id, ReceiveManifestRequest $request, Actor $actor, ReceiveManifest $receiveManifest): ManifestResource

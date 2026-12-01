@@ -24,6 +24,8 @@ use App\Domain\Partner\PartnerRole;
 use App\Domain\Shared\ActionNotAllowedException;
 use App\Domain\Shared\Actor;
 use App\Domain\Shared\DomainRuleViolationException;
+use App\Domain\Vehicle\Vehicle;
+use App\Domain\Vehicle\VehiclePlate;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -194,7 +196,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         $this->expectException(DomainRuleViolationException::class);
-        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Toco, $this->carretaFactor());
+        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), $this->vehicle(type: VehicleType::Toco), $this->carretaFactor());
     }
 
     #[Test]
@@ -203,7 +205,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         $this->expectException(DomainRuleViolationException::class);
-        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Carreta, $this->carretaFactor(validFrom: '2027-01-01'));
+        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), $this->vehicle(), $this->carretaFactor(validFrom: '2027-01-01'));
     }
 
     #[Test]
@@ -306,7 +308,7 @@ class ManifestTest extends TestCase
         $mtr = $this->issue();
 
         try {
-            $mtr->dispatch($this->generatorActor(), $this->t0->modify('+1 hour'), 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+            $mtr->dispatch($this->generatorActor(), $this->t0->modify('+1 hour'), $this->vehicle(), $this->carretaFactor());
             $this->fail('o gerador não pode despachar');
         } catch (ActionNotAllowedException) {
             $this->assertSame(ManifestStatus::Issued, $mtr->status());
@@ -382,7 +384,7 @@ class ManifestTest extends TestCase
         $mtr->cancel($this->generatorActor(), $this->t0, 'Coleta remarcada pelo cliente');
 
         foreach ([
-            'despacho com placa inválida' => fn () => $mtr->dispatch($this->transporterActor(), $this->t0, 'placa?', VehicleType::Carreta, $this->carretaFactor()),
+            'despacho com veículo de outra frota' => fn () => $mtr->dispatch($this->transporterActor(), $this->t0, $this->vehicle(owner: 'outro-transportador-id'), $this->carretaFactor()),
             'cancelamento sem motivo' => fn () => $mtr->cancel($this->generatorActor(), $this->t0, ''),
         ] as $case => $action) {
             try {
@@ -403,7 +405,7 @@ class ManifestTest extends TestCase
         $mtr->cancel($this->generatorActor(), $this->t0, 'Coleta remarcada pelo cliente');
 
         $this->expectException(ActionNotAllowedException::class);
-        $mtr->dispatch($this->generatorActor(), $this->t0, 'ABC1234', VehicleType::Carreta, $this->carretaFactor());
+        $mtr->dispatch($this->generatorActor(), $this->t0, $this->vehicle(), $this->carretaFactor());
     }
 
     #[Test]
@@ -418,6 +420,39 @@ class ManifestTest extends TestCase
             array_map(fn (ManifestEvent $e) => $e->type, $mtr->releaseEvents()),
         );
         $this->assertSame(3, $mtr->version());
+    }
+
+    #[Test]
+    public function despacho_recusa_veiculo_de_outra_frota(): void
+    {
+        $mtr = $this->issue();
+
+        $this->expectException(DomainRuleViolationException::class);
+        $this->expectExceptionMessage('O veículo ABC1234 não é da frota do transportador do MTR.');
+        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), $this->vehicle(owner: 'outro-transportador-id'), $this->carretaFactor());
+    }
+
+    #[Test]
+    public function despacho_recusa_veiculo_desativado(): void
+    {
+        $mtr = $this->issue();
+        $vehicle = $this->vehicle();
+        $vehicle->deactivate($this->transporterActor(), $this->t0);
+
+        $this->expectException(DomainRuleViolationException::class);
+        $this->expectExceptionMessage('O veículo ABC1234 está desativado.');
+        $mtr->dispatch($this->transporterActor(), $this->t0->modify('+1 hour'), $vehicle, $this->carretaFactor());
+    }
+
+    #[Test]
+    public function despacho_guarda_o_veiculo_e_congela_placa_e_tipo(): void
+    {
+        $mtr = $this->issue();
+        $this->dispatch($mtr, $this->t0->modify('+1 hour'), 'BRA2E19');
+
+        $this->assertSame('v-BRA2E19', $mtr->vehicleId());
+        $this->assertSame('BRA2E19', $mtr->vehiclePlate());
+        $this->assertSame(VehicleType::Carreta, $mtr->vehicleType());
     }
 
     private function generatorActor(): Actor
@@ -437,7 +472,20 @@ class ManifestTest extends TestCase
 
     private function dispatch(Manifest $mtr, DateTimeImmutable $at, string $plate): void
     {
-        $mtr->dispatch($this->transporterActor(), $at, $plate, VehicleType::Carreta, $this->carretaFactor());
+        $mtr->dispatch($this->transporterActor(), $at, $this->vehicle($plate), $this->carretaFactor());
+    }
+
+    private function vehicle(string $plate = 'ABC1234', VehicleType $type = VehicleType::Carreta, string $owner = 'transportador-id'): Vehicle
+    {
+        return Vehicle::reconstitute(
+            id: 'v-'.$plate,
+            transporterId: $owner,
+            plate: VehiclePlate::fromString($plate),
+            type: $type,
+            fuel: Fuel::Diesel,
+            registeredAt: $this->t0->modify('-1 year'),
+            deactivatedAt: null,
+        );
     }
 
     private function carretaFactor(string $validFrom = '2025-01-01'): EmissionFactor

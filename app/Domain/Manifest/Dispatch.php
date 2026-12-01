@@ -13,5 +13,6 @@ final readonly class Dispatch
         public DateTimeImmutable $at,
         public string $vehiclePlate,
         public EmissionFactor $emissionFactor,
+        public ?string $vehicleId = null,
     ) {}
 }

@@ -12,6 +12,7 @@ use App\Domain\Partner\PartnerRole;
 use App\Domain\Shared\ActionNotAllowedException;
 use App\Domain\Shared\Actor;
 use App\Domain\Shared\DomainRuleViolationException;
+use App\Domain\Vehicle\Vehicle;
 use DateTimeImmutable;
 
 final class Manifest
@@ -133,23 +134,26 @@ final class Manifest
     public function dispatch(
         Actor $by,
         DateTimeImmutable $at,
-        string $vehiclePlate,
-        VehicleType $vehicleType,
+        Vehicle $vehicle,
         EmissionFactor $emissionFactor,
     ): void {
-        $this->begin(ManifestTransition::Dispatch, $by);
+        $this->assertAllowed(ManifestTransition::Dispatch, $by);
 
-        $plate = strtoupper(str_replace(['-', ' '], '', $vehiclePlate));
+        $plate = $vehicle->plate->value;
 
-        if (! preg_match('/^[A-Z]{3}\d[A-Z0-9]\d{2}$/', $plate)) {
-            throw new DomainRuleViolationException("Placa de veículo inválida: {$vehiclePlate}.");
+        if ($vehicle->transporterId !== $this->transporterId) {
+            throw new DomainRuleViolationException("O veículo {$plate} não é da frota do transportador do MTR.");
+        }
+
+        if (! $vehicle->isActive()) {
+            throw new DomainRuleViolationException("O veículo {$plate} está desativado.");
         }
 
         if ($at < $this->issuedAt) {
             throw new DomainRuleViolationException('O despacho não pode ser anterior à emissão do MTR.');
         }
 
-        if ($emissionFactor->vehicleType !== $vehicleType) {
+        if ($emissionFactor->vehicleType !== $vehicle->type) {
             throw new DomainRuleViolationException('O fator de emissão não corresponde ao tipo de veículo do despacho.');
         }
 
@@ -157,11 +161,11 @@ final class Manifest
             throw new DomainRuleViolationException('O fator de emissão ainda não estava vigente na data do despacho.');
         }
 
-        $this->dispatch = new Dispatch($at, $plate, $emissionFactor);
+        $this->dispatch = new Dispatch($at, $plate, $emissionFactor, $vehicle->id);
 
         $this->complete(ManifestTransition::Dispatch, $by, $at, [
             'placa' => $plate,
-            'tipo_veiculo' => $vehicleType->value,
+            'tipo_veiculo' => $vehicle->type->value,
             'fator' => [
                 'fonte' => $emissionFactor->source,
                 'versao' => $emissionFactor->sourceVersion,
@@ -174,7 +178,7 @@ final class Manifest
 
     public function receive(Actor $by, DateTimeImmutable $at, float $receivedWeightKg, float $tolerance = 0.05): void
     {
-        $this->begin(ManifestTransition::Receive, $by);
+        $this->assertAllowed(ManifestTransition::Receive, $by);
 
         if ($receivedWeightKg <= 0) {
             throw new DomainRuleViolationException('O peso recebido deve ser maior que zero.');
@@ -204,7 +208,7 @@ final class Manifest
 
     public function cancel(Actor $by, DateTimeImmutable $at, string $reason): void
     {
-        $this->begin(ManifestTransition::Cancel, $by);
+        $this->assertAllowed(ManifestTransition::Cancel, $by);
 
         if (mb_strlen(trim($reason)) < 10) {
             throw new DomainRuleViolationException('Informe o motivo do cancelamento (mínimo de 10 caracteres).');
@@ -237,6 +241,11 @@ final class Manifest
     public function dispatchedAt(): ?DateTimeImmutable
     {
         return $this->dispatch?->at;
+    }
+
+    public function vehicleId(): ?string
+    {
+        return $this->dispatch?->vehicleId;
     }
 
     public function vehiclePlate(): ?string
@@ -308,7 +317,7 @@ final class Manifest
         ));
     }
 
-    private function begin(ManifestTransition $transition, Actor $by): void
+    public function assertAllowed(ManifestTransition $transition, Actor $by): void
     {
         if (! $this->isPerformer($by, $transition)) {
             throw ActionNotAllowedException::because($transition->notAllowedMessage());

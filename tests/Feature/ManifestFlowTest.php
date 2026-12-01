@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Domain\Emission\VehicleType;
 use App\Domain\Partner\Partner;
 use App\Domain\Partner\PartnerRole;
 use App\Infrastructure\Persistence\Eloquent\Models\EmissionFactorModel;
@@ -24,7 +25,7 @@ class ManifestFlowTest extends TestCase
 
     private const REPORT_URL = '/api/reports/emissions?from=2026-11-01&to=2026-11-30';
 
-    private const CARRETA = ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta'];
+    private const CARRETA = ['vehicle_plate' => 'ABC1234'];
 
     private Partner $generator;
 
@@ -42,6 +43,8 @@ class ManifestFlowTest extends TestCase
         $this->generator = $this->company('Indústria Exemplo', '11222333000181', PartnerRole::Generator);
         $this->transporter = $this->company('Transporte Verde', '11444777000161', PartnerRole::Transporter);
         $this->receiver = $this->company('Aterro Licenciado', '12345678000195', PartnerRole::Receiver);
+        $this->vehicleOf($this->transporter, 'ABC1234');
+        $this->vehicleOf($this->transporter, 'BRA2E19');
     }
 
     protected function tearDown(): void
@@ -62,10 +65,12 @@ class ManifestFlowTest extends TestCase
             ->json('data.id');
 
         CarbonImmutable::setTestNow('2026-11-30 09:00:00');
-        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'BRA2E19', 'vehicle_type' => 'carreta'])
+        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'bra-2e19'])
             ->assertOk()
             ->assertJsonPath('data.status', 'em_transporte')
+            ->assertJsonPath('data.vehicle_plate', 'BRA2E19')
             ->assertJsonPath('data.vehicle_type', 'carreta')
+            ->assertJsonPath('data.vehicle_id', $this->fleetVehicleId('BRA2E19'))
             ->assertJsonPath('data.transport_emissions.status', 'estimada')
             ->assertJsonPath('data.transport_emissions.wtt_kg_co2e', 5.397)
             ->assertJsonPath('data.transport_emissions.ttw_kg_co2e', 23.109)
@@ -237,6 +242,54 @@ class ManifestFlowTest extends TestCase
             ->assertJsonPath('data.available_actions', []);
         $this->as($this->receiver)->getJson("/api/manifests/{$id}")->assertJsonPath('data.available_actions', ['receive']);
         $this->as($this->generator)->getJson("/api/manifests/{$id}")->assertJsonPath('data.available_actions', []);
+    }
+
+    #[Test]
+    public function despacho_so_aceita_veiculo_ativo_da_frota_do_transportador_do_mtr(): void
+    {
+        $other = $this->company('Rodovia Limpa', '34028316000103', PartnerRole::Transporter);
+        $this->vehicleOf($other, 'XYZ9876');
+        $id = $this->issue();
+
+        foreach (['XYZ9876', 'DEF5678'] as $plate) {
+            $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => $plate])
+                ->assertUnprocessable()
+                ->assertExactJson(['message' => "A placa {$plate} não está na frota ativa do transportador do MTR."]);
+        }
+
+        $this->as($this->transporter)->deleteJson('/api/vehicles/'.$this->fleetVehicleId('ABC1234'))->assertNoContent();
+        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", self::CARRETA)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'A placa ABC1234 não está na frota ativa do transportador do MTR.');
+
+        $this->getJson("/api/manifests/{$id}")->assertJsonPath('data.status', 'emitido');
+    }
+
+    #[Test]
+    public function papel_e_verificado_antes_da_placa_e_do_fator(): void
+    {
+        $id = $this->issue();
+
+        $this->as($this->generator)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'DEF5678'])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Só o transportador do MTR pode despachá-lo.');
+    }
+
+    #[Test]
+    public function tipo_do_veiculo_cadastrado_define_o_fator_do_despacho(): void
+    {
+        $this->vehicleOf($this->transporter, 'TOC0001', VehicleType::Toco);
+        $id = $this->issue();
+
+        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'TOC0001', 'vehicle_type' => 'carreta'])
+            ->assertOk()
+            ->assertJsonPath('data.vehicle_type', 'toco')
+            ->assertJsonPath('data.transport_emissions.factor.vehicle_type', 'toco');
+    }
+
+    private function fleetVehicleId(string $plate): string
+    {
+        return (string) DB::table('vehicles')->where('plate', $plate)->value('id');
     }
 
     private function payload(float $weightKg = 2000): array
