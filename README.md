@@ -58,6 +58,9 @@ código (nomes, `final`/`readonly`, casos de uso, FormRequests, rotas) estão no
 **Com Docker** (API + MySQL, já com migrations e dados de exemplo):
 
 ```bash
+cp .env.example .env
+# gera a APP_KEY sem precisar de PHP local
+sed -i.bak "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env && rm .env.bak
 docker compose up --build
 # API em http://localhost:8000/api
 ```
