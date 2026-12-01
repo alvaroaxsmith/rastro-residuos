@@ -32,12 +32,12 @@ final class ManifestController
             distanceKm: $request->float('distance_km'),
         );
 
-        return (new ManifestResource($manifest))->response()->setStatusCode(201);
+        return (new ManifestResource($manifest, $actor))->response()->setStatusCode(201);
     }
 
     public function show(string $id, Actor $actor, ShowManifest $showManifest): ManifestResource
     {
-        return new ManifestResource($showManifest->handle($actor, $id));
+        return new ManifestResource($showManifest->handle($actor, $id), $actor);
     }
 
     public function dispatch(string $id, DispatchManifestRequest $request, Actor $actor, DispatchManifest $dispatchManifest): ManifestResource
@@ -47,17 +47,17 @@ final class ManifestController
             $id,
             $request->string('vehicle_plate')->toString(),
             VehicleType::from($request->string('vehicle_type')->toString()),
-        ));
+        ), $actor);
     }
 
     public function receive(string $id, ReceiveManifestRequest $request, Actor $actor, ReceiveManifest $receiveManifest): ManifestResource
     {
-        return new ManifestResource($receiveManifest->handle($actor, $id, $request->float('received_weight_kg')));
+        return new ManifestResource($receiveManifest->handle($actor, $id, $request->float('received_weight_kg')), $actor);
     }
 
     public function cancel(string $id, CancelManifestRequest $request, Actor $actor, CancelManifest $cancelManifest): ManifestResource
     {
-        return new ManifestResource($cancelManifest->handle($actor, $id, $request->string('reason')->toString()));
+        return new ManifestResource($cancelManifest->handle($actor, $id, $request->string('reason')->toString()), $actor);
     }
 
     public function history(string $id, Actor $actor, ShowManifestHistory $showHistory): JsonResponse

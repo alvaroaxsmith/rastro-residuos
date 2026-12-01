@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Domain\Manifest\Manifest;
+use App\Domain\Manifest\ManifestTransition;
 use App\Domain\Manifest\WasteItem;
+use App\Domain\Shared\Actor;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /** @property Manifest $resource */
 class ManifestResource extends JsonResource
 {
+    public function __construct(Manifest $manifest, private readonly Actor $viewer)
+    {
+        parent::__construct($manifest);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -42,6 +49,11 @@ class ManifestResource extends JsonResource
             'cancellation_reason' => $m->cancellationReason(),
             'vehicle_type' => $m->vehicleType()?->value,
             'transport_emissions' => $this->transportEmissions($m),
+            'available_actions' => array_map(fn (ManifestTransition $t) => match ($t) {
+                ManifestTransition::Dispatch => 'dispatch',
+                ManifestTransition::Receive => 'receive',
+                ManifestTransition::Cancel => 'cancel',
+            }, $m->availableTransitionsFor($this->viewer)),
         ];
     }
 

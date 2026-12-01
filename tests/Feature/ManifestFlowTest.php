@@ -223,6 +223,22 @@ class ManifestFlowTest extends TestCase
     }
 
     /** @return array<string, mixed> */
+    #[Test]
+    public function mtr_informa_as_acoes_disponiveis_para_a_empresa_que_consulta(): void
+    {
+        $id = $this->as($this->generator)->postJson(self::MANIFESTS_URL, $this->payload())
+            ->assertJsonPath('data.available_actions', ['cancel'])
+            ->json('data.id');
+
+        $this->as($this->transporter)->getJson("/api/manifests/{$id}")->assertJsonPath('data.available_actions', ['dispatch']);
+        $this->as($this->receiver)->getJson("/api/manifests/{$id}")->assertJsonPath('data.available_actions', []);
+
+        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", self::CARRETA)
+            ->assertJsonPath('data.available_actions', []);
+        $this->as($this->receiver)->getJson("/api/manifests/{$id}")->assertJsonPath('data.available_actions', ['receive']);
+        $this->as($this->generator)->getJson("/api/manifests/{$id}")->assertJsonPath('data.available_actions', []);
+    }
+
     private function payload(float $weightKg = 2000): array
     {
         return [
