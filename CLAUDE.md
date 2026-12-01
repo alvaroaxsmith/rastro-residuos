@@ -8,6 +8,8 @@ Este repositório é desenvolvido com apoio de IA. Este arquivo orienta o agente
 - Regras de negócio ficam no domínio; controllers só validam formato, chamam
   um caso de uso de `app/Application` e formatam a resposta.
 - Novas dependências externas entram por interface + binding no `AppServiceProvider`.
+- Autenticação (tokens, `/me`) é da camada de entrega e usa o Laravel direto; o
+  domínio não conhece usuários (ADR 0005).
 - Eventos de auditoria (`manifest_events`) e fatores de emissão (`emission_factors`)
   são append-only. Fonte nova de fatores = linhas novas em
   `database/data/emission-factors.csv`, com outro `source_version` e `valid_from`.

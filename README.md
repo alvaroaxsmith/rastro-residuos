@@ -75,10 +75,20 @@ sed -i.bak "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env && rm
 docker compose up --build
 ```
 
-A API fica em http://localhost:8000/api. Ao subir, o container roda as
+A API fica em http://localhost:8000/api e está pronta quando o log mostra
+`Server running on [http://0.0.0.0:8000]`. Antes disso, o container roda as
 migrations, carrega os fatores de emissão e cadastra quatro empresas de
 exemplo (um gerador, um transportador e dois destinadores). Subir de novo não
 duplica esses dados.
+
+Em ambiente local (`APP_ENV=local`), o seed também cria um usuário de
+demonstração para cada papel, todos com a senha `password`:
+
+| E-mail | Empresa | Papel |
+|---|---|---|
+| `gerador@exemplo.test` | Indústria Exemplo S.A. | gerador |
+| `transportador@exemplo.test` | Transportes Rota Verde Ltda | transportador |
+| `destinador@exemplo.test` | Central de Tratamento Ambiental | destinador |
 
 Para parar: `docker compose down`. Para parar **e apagar o banco**:
 `docker compose down -v`.
@@ -95,27 +105,56 @@ php artisan migrate --seed
 php artisan serve
 ```
 
+### Cadastrar uma empresa
+
+Empresas e usuários não são criados pela API: o operador da plataforma cadastra
+cada empresa com o seu primeiro usuário. A senha é gerada e mostrada uma única
+vez:
+
+```bash
+docker compose exec app php artisan rastro:onboard-company \
+  "Recicla Tudo Ltda" 45.723.174/0001-10 destinador admin@recicla.example --hazardous-license
+```
+
+O papel aceita `gerador`, `transportador` ou `destinador`. Sem Docker, rode
+`php artisan rastro:onboard-company` direto.
+
 ## Passo a passo: o primeiro MTR
 
 Com a API rodando, siga o ciclo completo de um MTR. Os comandos usam `curl` e
-[`jq`](https://jqlang.org) para guardar os IDs em variáveis.
+[`jq`](https://jqlang.org) para guardar o token e os IDs em variáveis.
 
-**1. Escolha as empresas.** O seed já cadastrou um gerador, um transportador e
-um destinador licenciado:
+**1. Faça login** com o usuário de demonstração do gerador. O token vale 30
+dias e vai no header `Authorization` de toda chamada:
 
 ```bash
 API=http://localhost:8000/api
-GERADOR=$(curl -s "$API/partners?role=gerador" | jq -r '.data[0].id')
-TRANSPORTADOR=$(curl -s "$API/partners?role=transportador" | jq -r '.data[0].id')
-DESTINADOR=$(curl -s "$API/partners?role=destinador" | jq -r '.data[] | select(.hazardous_license) | .id')
+TOKEN=$(curl -s -X POST "$API/auth/tokens" -H 'Content-Type: application/json' \
+  -d '{"email": "gerador@exemplo.test", "password": "password", "device_name": "readme"}' | jq -r '.token')
+AUTH="Authorization: Bearer $TOKEN"
+curl -s -H "$AUTH" "$API/me" | jq -c '.data | {email, company: .company.name}'
 ```
 
-**2. Emita o MTR** com 2.000 kg de embalagens de papel (Classe IIA) que vão
+```json
+{"email":"gerador@exemplo.test","company":"Indústria Exemplo S.A."}
+```
+
+**2. Escolha as empresas.** O gerador é a empresa do seu usuário. O
+transportador e o destinador vêm do diretório de empresas, pelo CNPJ das
+empresas que o seed cadastrou:
+
+```bash
+GERADOR=$(curl -s -H "$AUTH" "$API/me" | jq -r '.data.company.id')
+TRANSPORTADOR=$(curl -s -H "$AUTH" "$API/partners?role=transportador" | jq -r '.data[] | select(.cnpj == "11.444.777/0001-61") | .id')
+DESTINADOR=$(curl -s -H "$AUTH" "$API/partners?role=destinador" | jq -r '.data[] | select(.cnpj == "12.345.678/0001-95") | .id')
+```
+
+**3. Emita o MTR** com 2.000 kg de embalagens de papel (Classe IIA) que vão
 viajar 150 km:
 
 ```bash
-MTR=$(curl -s -X POST "$API/manifests" \
-  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+MTR=$(curl -s -H "$AUTH" -X POST "$API/manifests" \
+  -H 'Content-Type: application/json' \
   -d "{
     \"generator_id\": \"$GERADOR\",
     \"transporter_id\": \"$TRANSPORTADOR\",
@@ -129,8 +168,9 @@ A resposta (`201`) traz o MTR com `"status": "emitido"`, um número
 sequencial por ano (`"2026-000001"`) e `"transport_emissions": null`: ainda
 não há veículo, então não há como estimar as emissões.
 
-**3. Veja os fatores de emissão** de cada tipo de veículo. Uma carreta emite
-por tonelada-quilômetro bem menos que um VUC:
+**4. Veja os fatores de emissão** de cada tipo de veículo. É o único endpoint
+público, sem token. Uma carreta emite por tonelada-quilômetro bem menos que um
+VUC:
 
 ```bash
 curl -s "$API/emission-factors" \
@@ -145,13 +185,13 @@ curl -s "$API/emission-factors" \
 …
 ```
 
-**4. Despache** informando a placa (padrão antigo ou Mercosul) e o tipo do
+**5. Despache** informando a placa (padrão antigo ou Mercosul) e o tipo do
 veículo. O MTR guarda o fator vigente hoje, e a API passa a mostrar uma
 estimativa com o peso declarado:
 
 ```bash
-curl -s -X POST "$API/manifests/$MTR/dispatch" \
-  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+curl -s -H "$AUTH" -X POST "$API/manifests/$MTR/dispatch" \
+  -H 'Content-Type: application/json' \
   -d '{"vehicle_plate": "BRA2E19", "vehicle_type": "carreta"}' \
   | jq -c '.data | {status, emissions: .transport_emissions | {status, kg_co2e}}'
 ```
@@ -162,12 +202,12 @@ curl -s -X POST "$API/manifests/$MTR/dispatch" \
 
 São 2 t × 150 km = 300 t·km, vezes (0,01799 + 0,07703).
 
-**5. Registre o recebimento.** O destinador pesou 1.800 kg, 10% a menos que o
+**6. Registre o recebimento.** O destinador pesou 1.800 kg, 10% a menos que o
 declarado:
 
 ```bash
-curl -s -X POST "$API/manifests/$MTR/receive" \
-  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+curl -s -H "$AUTH" -X POST "$API/manifests/$MTR/receive" \
+  -H 'Content-Type: application/json' \
   -d '{"received_weight_kg": 1800}' \
   | jq -c '.data | {status, weight_divergence_pct, emissions: .transport_emissions | {status, kg_co2e, wtt_kg_co2e, ttw_kg_co2e}}'
 ```
@@ -180,12 +220,12 @@ No recebimento, as emissões são recalculadas com o peso recebido
 (1,8 t × 150 km = 270 t·km) e **congeladas**: se a tabela de fatores mudar
 depois, este MTR continua com 25,655 kg CO2e.
 
-**6. Consulte a trilha de auditoria.** Cada passo virou um evento: o despacho
+**7. Consulte a trilha de auditoria.** Cada passo virou um evento: o despacho
 registra o fator usado, o recebimento registra as emissões, e a divergência
 acima de 5% ficou sinalizada:
 
 ```bash
-curl -s "$API/manifests/$MTR/history" | jq -c '.data[] | {type, payload}'
+curl -s -H "$AUTH" "$API/manifests/$MTR/history" | jq -c '.data[] | {type, payload}'
 ```
 
 ```json
@@ -194,37 +234,40 @@ curl -s "$API/manifests/$MTR/history" | jq -c '.data[] | {type, payload}'
 {"type":"manifesto.recebido","payload":{"emissoes":{"ttw_kg_co2e":20.798,"wtt_kg_co2e":4.857,"total_kg_co2e":25.655},"peso_recebido_kg":1800,"divergencia_percentual":10,"divergencia_acima_do_limite":true}}
 ```
 
-**7. Gere o relatório de emissões** do mês corrente. Entram só os MTRs
+**8. Gere o relatório de emissões** do mês corrente. Entram só os MTRs
 recebidos no período, com os valores congelados. As datas da API estão em UTC,
 por isso o `date -u`:
 
 ```bash
-curl -s "$API/reports/emissions?from=$(date -u +%Y-%m-01)&to=$(date -u +%F)" | jq -c '.data'
+curl -s -H "$AUTH" "$API/reports/emissions?from=$(date -u +%Y-%m-01)&to=$(date -u +%F)" | jq -c '.data'
 ```
 
 ```json
 [{"generator_id":"…","generator":"Indústria Exemplo S.A.","manifests":1,"weight_kg":1800,"kg_co2e":25.655,"wtt_kg_co2e":4.857,"ttw_kg_co2e":20.798}]
 ```
 
-**8. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
+**9. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
 cancelado:
 
 ```bash
-curl -s -X POST "$API/manifests/$MTR/cancel" \
-  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+curl -s -H "$AUTH" -X POST "$API/manifests/$MTR/cancel" \
+  -H 'Content-Type: application/json' \
   -d '{"reason": "Carga enviada por engano"}'
 # 409 {"message":"Não é possível mudar o MTR de 'recebido' para 'cancelado'."}
 ```
 
 ## Referência da API
 
-Envie `Accept: application/json` em toda requisição. Sem esse header, um erro
-de validação vira um redirecionamento (`302`) em vez de JSON.
+Toda chamada leva `Authorization: Bearer <token>`, exceto o login e
+`GET /api/emission-factors`. A API sempre responde em JSON.
 
 | Método | Rota | Corpo | O que faz |
 |---|---|---|---|
-| `POST` | `/api/partners` | `name`, `cnpj`, `role`, `hazardous_license` | Cadastra uma empresa |
-| `GET` | `/api/partners?role=transportador` | | Lista empresas (filtro por papel opcional) |
+| `POST` | `/api/auth/tokens` | `email`, `password`, `device_name` | Login: devolve `token` e `expires_at` (público, 5 tentativas por minuto) |
+| `DELETE` | `/api/auth/tokens/current` | | Logout: revoga o token usado na chamada |
+| `GET` | `/api/me` | | Usuário autenticado e a sua empresa |
+| `PUT` | `/api/me/password` | `current_password`, `password`, `password_confirmation` | Troca a senha (mín. 12 caracteres) e revoga os outros tokens |
+| `GET` | `/api/partners?role=transportador` | | Diretório de empresas (filtro por papel opcional) |
 | `GET` | `/api/partners/{id}` | | Consulta uma empresa |
 | `POST` | `/api/manifests` | `generator_id`, `transporter_id`, `receiver_id`, `distance_km`, `items[]` | Emite um MTR |
 | `GET` | `/api/manifests/{id}` | | Consulta um MTR, com as emissões (estimadas ou finais) |
@@ -233,7 +276,7 @@ de validação vira um redirecionamento (`302`) em vez de JSON.
 | `POST` | `/api/manifests/{id}/cancel` | `reason` (mín. 10 caracteres) | Cancela (só se ainda emitido) |
 | `GET` | `/api/manifests/{id}/history` | | Trilha de auditoria |
 | `GET` | `/api/reports/emissions?from=AAAA-MM-DD&to=AAAA-MM-DD` | | Emissões por gerador no período (WTT, TTW e total) |
-| `GET` | `/api/emission-factors?at=AAAA-MM-DD` | | Fatores vigentes hoje, ou na data de `at` |
+| `GET` | `/api/emission-factors?at=AAAA-MM-DD` | | Fatores vigentes hoje, ou na data de `at` (público) |
 
 Cada item de `items[]` tem `ibama_code`, `description`, `class` (`I`, `IIA`
 ou `IIB`) e `quantity_kg`. O campo `role` aceita `gerador`, `transportador`
@@ -253,12 +296,15 @@ fonte, versão e vigência.
 | `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença, nenhum fator vigente para o veículo…) | `{"message": "…"}` |
 | `409` | Transição de status inválida (ex.: cancelar um MTR recebido) | `{"message": "…"}` |
 | `404` | MTR ou empresa inexistente | `{"message": "…"}` |
+| `401` | Sem token, ou token inválido ou expirado | `{"message": "Não autenticado."}` |
+| `429` | Mais de 5 tentativas de login por minuto | `{"message": "…"}` |
 
 ### Configuração
 
 | Variável | Padrão | Efeito |
 |---|---|---|
 | `ESG_WEIGHT_TOLERANCE` | `0.05` | Divergência de peso aceita (5%) antes de sinalizar na auditoria. |
+| `SANCTUM_TOKEN_EXPIRATION` | `43200` | Validade dos tokens, em minutos (30 dias). |
 
 ### Fatores de emissão
 
@@ -306,7 +352,8 @@ app/
 ├── Application/     Casos de uso: RegisterPartner, IssueManifest, DispatchManifest,
 │                    ReceiveManifest, CancelManifest, EmissionsByGenerator
 ├── Infrastructure/  Eloquent (repositórios e modelos), relógio, gerador de UUID
-└── Http/            Controllers finos, FormRequests, Resources
+├── Http/            Controllers finos, FormRequests, Resources
+└── Console/         Comando de onboarding de empresas
 ```
 
 As dependências apontam para dentro: o domínio não conhece o Laravel. Uma
@@ -326,6 +373,7 @@ As decisões e os seus trade-offs estão registrados em ADRs:
 - [ADR 0002](docs/adr/0002-trilha-de-auditoria.md): trilha de auditoria append-only
 - [ADR 0003](docs/adr/0003-convencoes-de-codigo.md): convenções de código (nomes, `final`/`readonly`, casos de uso, FormRequests, rotas)
 - [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md): fatores de emissão versionados (fonte, tipos de veículo, congelamento)
+- [ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md): autenticação com Sanctum e isolamento por participação no MTR
 
 ## Qualidade
 
@@ -359,9 +407,10 @@ testes contra um MySQL 8.4 real.
 - **Cadastro de veículos**: o despacho ainda recebe o tipo do veículo a cada
   vez. Com um cadastro (placa, tipo, combustível) ligado ao transportador,
   bastaria a placa.
-- **Autenticação e multi-tenant**: saber quem chama a API e isolar os dados
-  por cliente (empresa contratante). O cadastro de veículos e a integração
-  abaixo dependem disso.
+- **Isolamento por participação**: a API já exige login, mas qualquer empresa
+  autenticada ainda age em qualquer MTR. O próximo passo restringe cada ação
+  ao papel da empresa no MTR e esconde os MTRs de quem não participa
+  (ver [ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md)).
 - **Integração com órgãos ambientais** (SINIR, sistemas estaduais): publicar
   os eventos via outbox + fila para enviar de forma assíncrona e com retry.
 - **Front-end**: painel em Angular consumindo esta API.
