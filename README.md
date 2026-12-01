@@ -43,7 +43,7 @@ app/
 ├── Domain/          PHP puro: entidades, value objects, enums, interfaces
 │   ├── Partner/     Partner, Cnpj, PartnerRole, PartnerRepository
 │   └── Manifest/    Manifest (agregado), WasteItem, ManifestStatus, eventos, cálculo de emissões
-├── Application/     Casos de uso: RegisterPartner, IssueManifest, ManifestLifecycle, EmissionsByGenerator
+├── Application/     Casos de uso: RegisterPartner, IssueManifest, Dispatch/Receive/CancelManifest, EmissionsByGenerator
 ├── Infrastructure/  Eloquent (repositórios e modelos), relógio, gerador de UUID
 └── Http/            Controllers finos, FormRequests, Resources
 ```

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Application\Manifest\CancelManifest;
+use App\Application\Manifest\DispatchManifest;
 use App\Application\Manifest\IssueManifest;
-use App\Application\Manifest\ManifestLifecycle;
+use App\Application\Manifest\ReceiveManifest;
 use App\Application\Shared\NotFoundException;
 use App\Domain\Manifest\ManifestEvent;
 use App\Domain\Manifest\ManifestRepository;
@@ -37,25 +39,25 @@ final class ManifestController
         return new ManifestResource($manifests->findById($id) ?? throw NotFoundException::resource('MTR', $id));
     }
 
-    public function dispatch(string $id, Request $request, ManifestLifecycle $lifecycle): ManifestResource
+    public function dispatch(string $id, Request $request, DispatchManifest $dispatchManifest): ManifestResource
     {
         $data = $request->validate(['vehicle_plate' => ['required', 'string', 'max:8']]);
 
-        return new ManifestResource($lifecycle->dispatch($id, $data['vehicle_plate']));
+        return new ManifestResource($dispatchManifest->handle($id, $data['vehicle_plate']));
     }
 
-    public function receive(string $id, Request $request, ManifestLifecycle $lifecycle): ManifestResource
+    public function receive(string $id, Request $request, ReceiveManifest $receiveManifest): ManifestResource
     {
         $data = $request->validate(['received_weight_kg' => ['required', 'numeric', 'gt:0']]);
 
-        return new ManifestResource($lifecycle->receive($id, (float) $data['received_weight_kg']));
+        return new ManifestResource($receiveManifest->handle($id, (float) $data['received_weight_kg']));
     }
 
-    public function cancel(string $id, Request $request, ManifestLifecycle $lifecycle): ManifestResource
+    public function cancel(string $id, Request $request, CancelManifest $cancelManifest): ManifestResource
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
-        return new ManifestResource($lifecycle->cancel($id, $data['reason']));
+        return new ManifestResource($cancelManifest->handle($id, $data['reason']));
     }
 
     public function history(string $id, ManifestRepository $manifests): JsonResponse

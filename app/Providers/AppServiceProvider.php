@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Application\Manifest\ManifestLifecycle;
+use App\Application\Manifest\ReceiveManifest;
 use App\Application\Shared\Clock;
 use App\Application\Shared\IdGenerator;
 use App\Domain\Manifest\ManifestRepository;
@@ -34,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
             (float) config('esg.transport_factor_kgco2e_per_tkm'),
         ));
 
-        $this->app->bind(ManifestLifecycle::class, fn ($app) => new ManifestLifecycle(
+        $this->app->bind(ReceiveManifest::class, fn ($app) => new ReceiveManifest(
             $app->make(ManifestRepository::class),
             $app->make(Clock::class),
             (float) config('esg.weight_divergence_tolerance'),
