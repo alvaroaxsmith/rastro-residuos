@@ -25,6 +25,7 @@ final readonly class EmissionFactor
         public float $ttwKgCo2ePerTkm,
         public string $source,
         public string $sourceVersion,
+        public string $sourceReference,
         public DateTimeImmutable $validFrom,
     ) {
         if ($ttwKgCo2ePerTkm <= 0) {

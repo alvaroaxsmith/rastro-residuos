@@ -1,0 +1,7 @@
+vehicle_type,fuel,wtt_kg_co2e_per_tkm,ttw_kg_co2e_per_tkm,source,source_version,source_reference,valid_from
+vuc,diesel,0.12296,0.52761,DEFRA,2025,HGV (all diesel) · Rigid (>3.5 - 7.5 tonnes) · Average laden,2025-01-01
+toco,diesel,0.09246,0.36362,DEFRA,2025,HGV (all diesel) · Rigid (>7.5 tonnes-17 tonnes) · Average laden,2025-01-01
+truck,diesel,0.03736,0.17146,DEFRA,2025,HGV (all diesel) · Rigid (>17 tonnes) · Average laden,2025-01-01
+carreta,diesel,0.01799,0.07703,DEFRA,2025,HGV (all diesel) · Articulated (>33t) · Average laden,2025-01-01
+bitrem,diesel,0.01799,0.07703,DEFRA,2025,HGV (all diesel) · Articulated (>33t) · Average laden,2025-01-01
+rodotrem,diesel,0.01799,0.07703,DEFRA,2025,HGV (all diesel) · Articulated (>33t) · Average laden,2025-01-01

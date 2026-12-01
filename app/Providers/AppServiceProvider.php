@@ -7,9 +7,11 @@ namespace App\Providers;
 use App\Application\Manifest\ReceiveManifest;
 use App\Application\Shared\Clock;
 use App\Application\Shared\IdGenerator;
+use App\Domain\Emission\EmissionFactorRepository;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Manifest\TransportEmissionCalculator;
 use App\Domain\Partner\PartnerRepository;
+use App\Infrastructure\Persistence\Eloquent\EloquentEmissionFactorRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentManifestRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentPartnerRepository;
 use App\Infrastructure\Support\SystemClock;
@@ -27,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
         IdGenerator::class => UuidGenerator::class,
         PartnerRepository::class => EloquentPartnerRepository::class,
         ManifestRepository::class => EloquentManifestRepository::class,
+        EmissionFactorRepository::class => EloquentEmissionFactorRepository::class,
     ];
 
     public function register(): void

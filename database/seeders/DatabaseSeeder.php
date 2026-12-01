@@ -21,6 +21,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(RegisterPartner $register, PartnerRepository $partners): void
     {
+        $this->call(EmissionFactorSeeder::class);
+
         $demo = [
             ['Indústria Exemplo S.A.', '11.222.333/0001-81', PartnerRole::Generator, false],
             ['Transportes Rota Verde Ltda', '11.444.777/0001-61', PartnerRole::Transporter, true],

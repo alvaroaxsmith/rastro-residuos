@@ -63,6 +63,7 @@ class EmissionFactorTest extends TestCase
             ttwKgCo2ePerTkm: 0.1,
             source: EmissionFactor::LEGACY_SOURCE,
             sourceVersion: '0',
+            sourceReference: 'teste',
             validFrom: new DateTimeImmutable('2000-01-01'),
         );
 
@@ -85,6 +86,7 @@ class EmissionFactorTest extends TestCase
             ttwKgCo2ePerTkm: $ttw,
             source: 'DEFRA',
             sourceVersion: '2025',
+            sourceReference: 'teste',
             validFrom: new DateTimeImmutable('2025-01-01'),
         );
     }
