@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Infrastructure\Persistence\Eloquent\Models\EmissionFactorModel;
 use Carbon\CarbonImmutable;
 use Database\Seeders\EmissionFactorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,6 +15,8 @@ class ManifestFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const MANIFESTS_URL = '/api/manifests';
+
     private array $ids;
 
     protected function setUp(): void
@@ -21,7 +24,6 @@ class ManifestFlowTest extends TestCase
         parent::setUp();
 
         CarbonImmutable::setTestNow('2026-11-30 08:00:00');
-        config(['esg.transport_factor_kgco2e_per_tkm' => 0.1]);
         $this->seed(EmissionFactorSeeder::class);
 
         $this->ids = [
@@ -40,7 +42,7 @@ class ManifestFlowTest extends TestCase
     #[Test]
     public function fluxo_completo_emissao_despacho_recebimento_e_auditoria(): void
     {
-        $id = $this->postJson('/api/manifests', $this->payload())
+        $id = $this->postJson(self::MANIFESTS_URL, $this->payload())
             ->assertCreated()
             ->assertJsonPath('data.number', '2026-000001')
             ->assertJsonPath('data.status', 'emitido')
@@ -95,7 +97,7 @@ class ManifestFlowTest extends TestCase
     {
         // Os fatores DEFRA 2025 valem a partir de 2025-01-01.
         CarbonImmutable::setTestNow('2024-06-01 08:00:00');
-        $id = $this->postJson('/api/manifests', $this->payload())->json('data.id');
+        $id = $this->postJson(self::MANIFESTS_URL, $this->payload())->json('data.id');
 
         $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'BRA2E19', 'vehicle_type' => 'carreta'])
             ->assertStatus(422)
@@ -107,7 +109,7 @@ class ManifestFlowTest extends TestCase
     #[Test]
     public function transicao_invalida_retorna_409(): void
     {
-        $id = $this->postJson('/api/manifests', $this->payload())->json('data.id');
+        $id = $this->postJson(self::MANIFESTS_URL, $this->payload())->json('data.id');
 
         $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => 100])
             ->assertStatus(409);
@@ -124,7 +126,7 @@ class ManifestFlowTest extends TestCase
             'quantity_kg' => 50,
         ];
 
-        $this->postJson('/api/manifests', $payload)
+        $this->postJson(self::MANIFESTS_URL, $payload)
             ->assertStatus(422)
             ->assertJsonPath('message', fn (string $m) => str_contains($m, 'licença para resíduos perigosos'));
     }
@@ -139,21 +141,45 @@ class ManifestFlowTest extends TestCase
     public function relatorio_soma_emissoes_por_gerador_no_periodo(): void
     {
         foreach ([2000, 1000] as $weight) {
-            $id = $this->postJson('/api/manifests', $this->payload($weight))->json('data.id');
+            $id = $this->postJson(self::MANIFESTS_URL, $this->payload($weight))->json('data.id');
             $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta']);
             $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => $weight]);
         }
 
         // MTR apenas emitido não entra no relatório.
-        $this->postJson('/api/manifests', $this->payload(5000));
+        $this->postJson(self::MANIFESTS_URL, $this->payload(5000));
 
         $this->getJson('/api/reports/emissions?from=2026-11-01&to=2026-11-30')
             ->assertOk()
+            ->assertJsonMissingPath('factor_kgco2e_per_tkm')
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.mtrs', 2)
-            ->assertJsonPath('data.0.peso_kg', 3000)
-            // (2 t + 1 t) × 150 km × 0,1 = 45 kg CO2e
-            ->assertJsonPath('data.0.emissoes_kg_co2e', 45);
+            ->assertJsonPath('data.0.generator', 'Indústria Exemplo')
+            ->assertJsonPath('data.0.manifests', 2)
+            ->assertJsonPath('data.0.weight_kg', 3000)
+            // Soma dos valores congelados (carreta): 300 t·km + 150 t·km
+            ->assertJsonPath('data.0.wtt_kg_co2e', 8.096)   // 5,397 + 2,699
+            ->assertJsonPath('data.0.ttw_kg_co2e', 34.664)  // 23,109 + 11,555
+            ->assertJsonPath('data.0.kg_co2e', 42.76);
+    }
+
+    #[Test]
+    public function relatorio_usa_o_valor_congelado_mesmo_se_surgir_fator_novo(): void
+    {
+        $id = $this->postJson(self::MANIFESTS_URL, $this->payload(2000))->json('data.id');
+        $this->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta']);
+        $this->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => 2000]);
+
+        // Uma revisão da fonte com vigência retroativa não muda o MTR já recebido.
+        EmissionFactorModel::query()->create([
+            'id' => fake()->uuid(), 'vehicle_type' => 'carreta', 'fuel' => 'diesel',
+            'wtt_kg_co2e_per_tkm' => 1, 'ttw_kg_co2e_per_tkm' => 1,
+            'source' => 'DEFRA', 'source_version' => '2026', 'source_reference' => 'teste', 'valid_from' => '2026-01-01',
+        ]);
+
+        $this->getJson('/api/reports/emissions?from=2026-11-01&to=2026-11-30')
+            ->assertJsonPath('data.0.kg_co2e', 28.506);
+        $this->getJson("/api/manifests/{$id}")
+            ->assertJsonPath('data.transport_emissions.kg_co2e', 28.506);
     }
 
     private function payload(float $weightKg = 2000): array

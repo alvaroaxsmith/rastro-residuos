@@ -9,7 +9,6 @@ use App\Application\Shared\Clock;
 use App\Application\Shared\IdGenerator;
 use App\Domain\Emission\EmissionFactorRepository;
 use App\Domain\Manifest\ManifestRepository;
-use App\Domain\Manifest\TransportEmissionCalculator;
 use App\Domain\Partner\PartnerRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentEmissionFactorRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentManifestRepository;
@@ -34,10 +33,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->singleton(TransportEmissionCalculator::class, fn () => new TransportEmissionCalculator(
-            (float) config('esg.transport_factor_kgco2e_per_tkm'),
-        ));
-
         $this->app->bind(ReceiveManifest::class, fn ($app) => new ReceiveManifest(
             $app->make(ManifestRepository::class),
             $app->make(Clock::class),

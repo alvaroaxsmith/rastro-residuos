@@ -18,7 +18,6 @@ final class EmissionsReportController
 
         return response()->json([
             'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
-            'factor_kgco2e_per_tkm' => config('esg.transport_factor_kgco2e_per_tkm'),
             'data' => $report->handle($from, $to),
         ]);
     }
