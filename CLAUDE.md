@@ -10,6 +10,20 @@ Este repositório é desenvolvido com apoio de IA. Este arquivo orienta o agente
 - Novas dependências externas entram por interface + binding no `AppServiceProvider`.
 - Eventos de auditoria (`manifest_events`) são append-only.
 
+## Convenções de código
+
+Motivos e fontes em [`docs/adr/0003-convencoes-de-codigo.md`](docs/adr/0003-convencoes-de-codigo.md);
+leia ao criar uma classe, rota ou endpoint. O Pint já cobre formatação e `strict_types`.
+
+- Arquivo de classe em `PascalCase`, igual ao nome da classe (PSR-4). Kebab-case
+  só em URIs, `docs/` e nomes de rota (`recurso.ação`).
+- `final` por padrão; `final readonly class` para objetos imutáveis. Models,
+  FormRequests, Resources e Providers ficam extensíveis.
+- Exceções terminam em `Exception`; interfaces não levam sufixo.
+- Um caso de uso por classe, com um único método público `handle()`.
+- Todo endpoint valida com FormRequest e lê a entrada com `string()`, `float()`,
+  `boolean()`, `enum()`.
+
 ## Fluxo de trabalho
 
 1. Escreva o teste primeiro (TDD): unitário em `tests/Unit/Domain` para regra

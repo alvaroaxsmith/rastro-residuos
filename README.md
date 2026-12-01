@@ -2,7 +2,7 @@
 
 API para **rastreabilidade de resíduos** baseada no MTR (Manifesto de Transporte
 de Resíduos), com **trilha de auditoria** imutável e **estimativa de emissões**
-do transporte (escopo 3), em PHP 8.3 + Laravel 12 + MySQL.
+do transporte (escopo 3), em PHP 8.2+ (8.3 no Docker e no CI) + Laravel 12 + MySQL.
 
 O objetivo é mostrar, num domínio real de gestão ambiental, como estruturo um
 back-end: regras de negócio isoladas do framework, testes guiando o design
@@ -49,7 +49,9 @@ app/
 ```
 
 As dependências apontam para dentro: o domínio não conhece o Laravel. Os
-motivos e os trade-offs estão em [`docs/adr`](docs/adr).
+motivos e os trade-offs estão em [`docs/adr`](docs/adr); as convenções de
+código (nomes, `final`/`readonly`, casos de uso, FormRequests, rotas) estão no
+[ADR 0003](docs/adr/0003-convencoes-de-codigo.md).
 
 ## Como rodar
 
