@@ -119,6 +119,7 @@ final class EloquentManifestRepository implements ManifestRepository
             'issued_at' => $manifest->issuedAt,
             'dispatched_at' => $manifest->dispatchedAt(),
             'vehicle_plate' => $manifest->vehiclePlate(),
+            'vehicle_id' => $manifest->vehicleId(),
             'received_at' => $manifest->receivedAt(),
             'received_weight_kg' => $manifest->receivedWeightKg(),
             'cancellation_reason' => $manifest->cancellationReason(),
@@ -165,6 +166,7 @@ final class EloquentManifestRepository implements ManifestRepository
                     $model->dispatched_at,
                     $model->vehicle_plate,
                     EloquentEmissionFactorRepository::toDomain($model->emissionFactor),
+                    $model->vehicle_id,
                 )
                 : null,
             receipt: $model->received_at !== null && $model->received_weight_kg !== null

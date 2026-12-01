@@ -56,6 +56,7 @@ return [
         'items.*.quantity_kg' => 'quantidade (kg)',
         'vehicle_plate' => 'placa do veículo',
         'vehicle_type' => 'tipo de veículo',
+        'fuel' => 'combustível',
         'received_weight_kg' => 'peso recebido (kg)',
         'reason' => 'motivo',
 

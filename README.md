@@ -203,14 +203,34 @@ curl -s "$API/emission-factors" \
 …
 ```
 
-**5. Despache** como transportador, informando a placa (padrão antigo ou Mercosul) e o tipo do
-veículo. O MTR guarda o fator vigente hoje, e a API passa a mostrar uma
+**5. Cadastre o veículo** como transportador. O despacho só aceita veículos
+da frota do transportador do MTR, e é o tipo cadastrado que define o fator de
+emissão. A placa pode estar no padrão antigo (`ABC1234`) ou no Mercosul
+(`BRA2E19`):
+
+```bash
+curl -s -H "$TRANSPORTADOR" -X POST "$API/vehicles" \
+  -H 'Content-Type: application/json' \
+  -d '{"vehicle_plate": "BRA2E19", "vehicle_type": "carreta"}' \
+  | jq -c '.data | {vehicle_plate, vehicle_type, fuel}'
+```
+
+```json
+{"vehicle_plate":"BRA2E19","vehicle_type":"carreta","fuel":"diesel"}
+```
+
+O combustível é `diesel` por padrão, o único com fator de emissão hoje. Uma
+placa só pode estar ativa em uma frota: para trocar o veículo de
+transportadora, a antiga o desativa com `DELETE /api/vehicles/{id}`.
+
+**6. Despache** como transportador, informando só a placa. O MTR guarda o
+veículo e o fator vigente hoje para o tipo dele, e a API passa a mostrar uma
 estimativa com o peso declarado:
 
 ```bash
 curl -s -H "$TRANSPORTADOR" -X POST "$API/manifests/$MTR/dispatch" \
   -H 'Content-Type: application/json' \
-  -d '{"vehicle_plate": "BRA2E19", "vehicle_type": "carreta"}' \
+  -d '{"vehicle_plate": "BRA2E19"}' \
   | jq -c '.data | {status, emissions: .transport_emissions | {status, kg_co2e}}'
 ```
 
@@ -220,7 +240,7 @@ curl -s -H "$TRANSPORTADOR" -X POST "$API/manifests/$MTR/dispatch" \
 
 São 2 t × 150 km = 300 t·km, vezes (0,01799 + 0,07703).
 
-**6. Registre o recebimento** como destinador. Ele pesou 1.800 kg, 10% a menos que o
+**7. Registre o recebimento** como destinador. Ele pesou 1.800 kg, 10% a menos que o
 declarado:
 
 ```bash
@@ -238,7 +258,7 @@ No recebimento, as emissões são recalculadas com o peso recebido
 (1,8 t × 150 km = 270 t·km) e **congeladas**: se a tabela de fatores mudar
 depois, este MTR continua com 25,655 kg CO2e.
 
-**7. Consulte a trilha de auditoria.** Qualquer uma das três empresas pode ver.
+**8. Consulte a trilha de auditoria.** Qualquer uma das três empresas pode ver.
 Cada passo virou um evento: o despacho registra o fator usado, o recebimento
 registra as emissões, e a divergência acima de 5% ficou sinalizada. Cada evento
 traz também `actor`, com a empresa e o usuário que agiram:
@@ -253,7 +273,7 @@ curl -s -H "$GERADOR" "$API/manifests/$MTR/history" | jq -c '.data[] | {type, pa
 {"type":"manifesto.recebido","payload":{"emissoes":{"ttw_kg_co2e":20.798,"wtt_kg_co2e":4.857,"total_kg_co2e":25.655},"peso_recebido_kg":1800,"divergencia_percentual":10,"divergencia_acima_do_limite":true}}
 ```
 
-**8. Gere o relatório de emissões** do mês corrente. O relatório é do gerador e
+**9. Gere o relatório de emissões** do mês corrente. O relatório é do gerador e
 cobre só os MTRs dele recebidos no período, com os valores congelados. As datas da API estão em UTC,
 por isso o `date -u`:
 
@@ -265,7 +285,7 @@ curl -s -H "$GERADOR" "$API/reports/emissions?from=$(date -u +%Y-%m-01)&to=$(dat
 [{"generator_id":"…","generator":"Indústria Exemplo S.A.","manifests":1,"weight_kg":1800,"kg_co2e":25.655,"wtt_kg_co2e":4.857,"ttw_kg_co2e":20.798}]
 ```
 
-**9. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
+**10. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
 cancelado:
 
 ```bash
@@ -275,7 +295,7 @@ curl -s -H "$GERADOR" -X POST "$API/manifests/$MTR/cancel" \
 # 409 {"message":"Não é possível mudar o MTR de 'recebido' para 'cancelado'."}
 ```
 
-**10. Veja o isolamento.** Cada ação é só do papel certo: o transportador não
+**11. Veja o isolamento.** Cada ação é só do papel certo: o transportador não
 pode registrar o recebimento (`403`), e uma empresa que não participa do MTR
 nem sabe que ele existe (`404`):
 
@@ -303,12 +323,15 @@ destinador), e cada ação é só do papel indicado na tabela.
 | `GET` | `/api/partners/{id}` | | Consulta uma empresa |
 | `POST` | `/api/manifests` | `transporter_id`, `receiver_id`, `distance_km`, `items[]` | Emite um MTR (só gerador; o gerador é a empresa do token) |
 | `GET` | `/api/manifests/{id}` | | Consulta um MTR, com as emissões (estimadas ou finais) |
-| `POST` | `/api/manifests/{id}/dispatch` | `vehicle_plate`, `vehicle_type` | Despacha e congela o fator de emissão (só o transportador do MTR) |
+| `POST` | `/api/manifests/{id}/dispatch` | `vehicle_plate` | Despacha com um veículo ativo da frota e congela o fator do tipo dele (só o transportador do MTR) |
 | `POST` | `/api/manifests/{id}/receive` | `received_weight_kg` | Registra o recebimento (só o destinador do MTR) |
 | `POST` | `/api/manifests/{id}/cancel` | `reason` (mín. 10 caracteres) | Cancela, enquanto emitido (só o gerador do MTR) |
 | `GET` | `/api/manifests/{id}/history` | | Trilha de auditoria, com a empresa e o usuário de cada evento |
 | `GET` | `/api/reports/emissions?from=AAAA-MM-DD&to=AAAA-MM-DD` | | Emissões dos MTRs do gerador no período (WTT, TTW e total); só gerador |
 | `GET` | `/api/emission-factors?at=AAAA-MM-DD` | | Fatores vigentes hoje, ou na data de `at` (público) |
+| `GET` | `/api/vehicles` | | Veículos ativos da própria frota (só transportador) |
+| `POST` | `/api/vehicles` | `vehicle_plate`, `vehicle_type`, `fuel` (opcional, `diesel`) | Cadastra um veículo na própria frota (só transportador) |
+| `DELETE` | `/api/vehicles/{id}` | | Desativa um veículo da própria frota e libera a placa (`204`) |
 
 Cada item de `items[]` tem `ibama_code`, `description`, `class` (`I`, `IIA`
 ou `IIB`) e `quantity_kg`. O campo `role` aceita `gerador`, `transportador`
@@ -329,8 +352,8 @@ botões mostrar, em vez de repetir as regras do ciclo de vida no cliente.
 | Status | Quando | Corpo |
 |---|---|---|
 | `422` | Formato inválido (campo faltando, tipo errado) | `{"message": "…", "errors": {"campo": ["…"]}}` |
-| `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença, nenhum fator vigente para o veículo…) | `{"message": "…"}` |
-| `409` | Transição de status inválida (ex.: cancelar um MTR recebido), ou o MTR mudou por outra ação enquanto esta era processada | `{"message": "…"}` |
+| `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença, placa fora da frota ativa do transportador, nenhum fator vigente para o veículo…) | `{"message": "…"}` |
+| `409` | Transição de status inválida (ex.: cancelar um MTR recebido), o MTR mudou por outra ação enquanto esta era processada, ou a placa já está ativa em uma frota | `{"message": "…"}` |
 | `404` | MTR inexistente ou de que a empresa não participa; empresa inexistente | `{"message": "…"}` |
 | `403` | O papel da empresa não permite a ação (ex.: o gerador tentando despachar, ou um transportador pedindo o relatório) | `{"message": "…"}` |
 | `401` | Sem token, ou token inválido ou expirado | `{"message": "Não autenticado."}` |
@@ -379,7 +402,9 @@ Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
 | Número do MTR sequencial por ano, sem repetição nem buraco, mesmo com emissões simultâneas | [`EloquentManifestRepository::reserveNumber`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php), [`IssueManifest`](app/Application/Manifest/IssueManifest.php) |
 | Duas ações simultâneas no mesmo MTR: só a primeira vale, a outra recebe `409` | [`EloquentManifestRepository::save`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php) |
 | Datas coerentes (não recebe antes de despachar); se uma regra falha, o status não muda | [`Manifest`](app/Domain/Manifest/Manifest.php) |
-| Placa no padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`) | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php) |
+| Placa no padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`) | [`VehiclePlate`](app/Domain/Vehicle/VehiclePlate.php) |
+| Só transportador cadastra veículo; uma placa só fica ativa em uma frota | [`Vehicle`](app/Domain/Vehicle/Vehicle.php), [`EloquentVehicleRepository`](app/Infrastructure/Persistence/Eloquent/EloquentVehicleRepository.php) |
+| O despacho só aceita veículo ativo da frota do transportador do MTR, e o tipo cadastrado define o fator | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php), [`DispatchManifest`](app/Application/Manifest/DispatchManifest.php) |
 | Divergência de peso acima da tolerância é sinalizada na auditoria | [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
 | O despacho congela o fator vigente para o tipo de veículo; sem fator vigente, o despacho é recusado | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php), [`DispatchManifest`](app/Application/Manifest/DispatchManifest.php) |
 | Emissões = toneladas × km × (WTT + TTW), congeladas no recebimento com o peso recebido | [`EmissionFactor`](app/Domain/Emission/EmissionFactor.php), [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
@@ -394,9 +419,11 @@ app/
 │   ├── Partner/     Partner, Cnpj, PartnerRole, PartnerRepository
 │   ├── Manifest/    Manifest (agregado), ManifestStatus, ManifestTransition,
 │   │                Dispatch, Receipt, WasteItem, eventos
+│   ├── Vehicle/     Vehicle, VehiclePlate, VehicleRepository
 │   └── Emission/    EmissionFactor, TransportEmissions, VehicleType, EmissionFactorRepository
 ├── Application/     Casos de uso: RegisterPartner, IssueManifest, DispatchManifest,
-│                    ReceiveManifest, CancelManifest, EmissionsByGenerator
+│                    ReceiveManifest, CancelManifest, EmissionsByGenerator,
+│                    RegisterVehicle, ListFleet, DeactivateVehicle
 ├── Infrastructure/  Eloquent (repositórios e modelos), relógio, gerador de UUID
 ├── Http/            Controllers finos, FormRequests, Resources
 └── Console/         Comando de onboarding de empresas
@@ -421,6 +448,7 @@ As decisões e os seus trade-offs estão registrados em ADRs:
 - [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md): fatores de emissão versionados (fonte, tipos de veículo, congelamento)
 - [ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md): autenticação com Sanctum e isolamento por participação no MTR
 - [ADR 0006](docs/adr/0006-ciclo-de-vida-do-mtr.md): ciclo de vida do MTR como máquina de estados, com travamento otimista
+- [ADR 0007](docs/adr/0007-cadastro-de-veiculos.md): cadastro de veículos por transportador e despacho pela placa
 
 ## Qualidade
 
@@ -449,9 +477,10 @@ testes contra um MySQL 8.4 real.
   fonte brasileira oficial por tipo de veículo. Não há correção para o
   biodiesel brasileiro (B15), e bitrem e rodotrem usam o fator da carreta, o
   que os superestima (ver [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md)).
-- **Cadastro de veículos**: o despacho ainda recebe o tipo do veículo a cada
-  vez. Com um cadastro (placa, tipo, combustível) ligado ao transportador,
-  bastaria a placa.
+- **Veículos**: o cadastro não guarda RNTRC (registro da ANTT) nem a aptidão
+  para transportar resíduos perigosos (CIPP/CIV), e um MTR com resíduo Classe I
+  ainda pode sair em qualquer veículo da frota
+  (ver [ADR 0007](docs/adr/0007-cadastro-de-veiculos.md)).
 - **Relatórios por papel**: só o gerador tem relatório de emissões; transportador
   e destinador recebem `403`.
 - **Vínculos e papéis**: hoje cada usuário é de uma única empresa e cada CNPJ

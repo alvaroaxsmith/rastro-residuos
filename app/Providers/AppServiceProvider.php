@@ -13,10 +13,12 @@ use App\Domain\Emission\EmissionFactorRepository;
 use App\Domain\Manifest\ManifestRepository;
 use App\Domain\Partner\PartnerRepository;
 use App\Domain\Shared\Actor;
+use App\Domain\Vehicle\VehicleRepository;
 use App\Infrastructure\Persistence\DatabaseTransaction;
 use App\Infrastructure\Persistence\Eloquent\EloquentEmissionFactorRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentManifestRepository;
 use App\Infrastructure\Persistence\Eloquent\EloquentPartnerRepository;
+use App\Infrastructure\Persistence\Eloquent\EloquentVehicleRepository;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Support\SystemClock;
 use App\Infrastructure\Support\UuidGenerator;
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
         PartnerRepository::class => EloquentPartnerRepository::class,
         ManifestRepository::class => EloquentManifestRepository::class,
         EmissionFactorRepository::class => EloquentEmissionFactorRepository::class,
+        VehicleRepository::class => EloquentVehicleRepository::class,
     ];
 
     public function register(): void

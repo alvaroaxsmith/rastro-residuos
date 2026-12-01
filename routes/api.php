@@ -8,6 +8,7 @@ use App\Http\Controllers\EmissionsReportController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\PartnerController;
+use App\Http\Controllers\VehicleController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('emission-factors', [EmissionFactorController::class, 'index'])->name('emission-factors.index');
@@ -44,6 +45,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('{id}/receive', 'receive')->name('receive');
             Route::post('{id}/cancel', 'cancel')->name('cancel');
             Route::get('{id}/history', 'history')->name('history');
+        });
+
+    Route::controller(VehicleController::class)
+        ->prefix('vehicles')
+        ->name('vehicles.')
+        ->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::delete('{id}', 'destroy')->name('destroy');
         });
 
     Route::get('reports/emissions', EmissionsReportController::class)->name('reports.emissions');

@@ -37,6 +37,7 @@ class ParticipationIsolationTest extends TestCase
         $this->transporter = $this->company('Transporte Verde', '11444777000161', PartnerRole::Transporter);
         $this->receiver = $this->company('Aterro Licenciado', '12345678000195', PartnerRole::Receiver);
         $this->outsider = $this->company('Outra Indústria', '45723174000110', PartnerRole::Generator);
+        $this->vehicleOf($this->transporter);
     }
 
     protected function tearDown(): void
@@ -82,7 +83,7 @@ class ParticipationIsolationTest extends TestCase
 
         $this->as($this->outsider)->getJson("/api/manifests/{$id}")->assertNotFound()->assertJsonPath('message', $notFound);
         $this->as($this->outsider)->getJson("/api/manifests/{$id}/history")->assertNotFound();
-        $this->as($this->outsider)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta'])->assertNotFound();
+        $this->as($this->outsider)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234'])->assertNotFound();
         $this->as($this->outsider)->postJson("/api/manifests/{$id}/cancel", ['reason' => 'Tentativa de outra empresa'])->assertNotFound();
     }
 
@@ -91,13 +92,13 @@ class ParticipationIsolationTest extends TestCase
     {
         $id = $this->issue();
 
-        $this->as($this->generator)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta'])
+        $this->as($this->generator)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234'])
             ->assertForbidden()
             ->assertJsonPath('message', 'Só o transportador do MTR pode despachá-lo.');
         $this->as($this->receiver)->postJson("/api/manifests/{$id}/cancel", ['reason' => 'Destinador não aceita a carga'])
             ->assertForbidden();
 
-        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta'])
+        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234'])
             ->assertOk();
 
         $this->as($this->transporter)->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => 2000])
@@ -135,7 +136,7 @@ class ParticipationIsolationTest extends TestCase
     private function deliver(Partner $generator): void
     {
         $id = $this->issue($generator);
-        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234', 'vehicle_type' => 'carreta']);
+        $this->as($this->transporter)->postJson("/api/manifests/{$id}/dispatch", ['vehicle_plate' => 'ABC1234']);
         $this->as($this->receiver)->postJson("/api/manifests/{$id}/receive", ['received_weight_kg' => 2000]);
     }
 

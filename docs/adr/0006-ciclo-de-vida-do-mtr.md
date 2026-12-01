@@ -35,9 +35,9 @@ auditoria que ela registra:
 
 A emissão não é uma transição: ela cria o MTR já no status inicial.
 
-Toda ação do `Manifest` começa com `begin()` e termina com `complete()`:
+Toda ação do `Manifest` começa com `assertAllowed()` e termina com `complete()`:
 
-1. `begin` verifica quem age (`403`) e depois se o status atual permite a ação
+1. `assertAllowed` verifica quem age (`403`) e depois se o status atual permite a ação
    (`409`).
 2. A ação valida os próprios dados (`422`): placa, peso, datas, fator, motivo.
 3. `complete` muda o status e registra o evento. Nada muda antes desse ponto,
@@ -86,7 +86,7 @@ exige manter a transação aberta durante as validações.
 ## Consequências
 
 - Uma ação nova sobre o MTR é um caso novo em `ManifestTransition` mais um
-  método no `Manifest` que chama `begin` e `complete`.
+  método no `Manifest` que chama `assertAllowed` e `complete`.
 - Clientes deixam de repetir as regras do ciclo de vida: usam
   `available_actions`.
 - Ações simultâneas no mesmo MTR podem receber `409` e precisam consultar o MTR

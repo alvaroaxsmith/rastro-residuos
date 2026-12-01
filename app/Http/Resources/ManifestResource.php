@@ -43,6 +43,7 @@ class ManifestResource extends JsonResource
             'issued_at' => $m->issuedAt->format(DATE_ATOM),
             'dispatched_at' => $m->dispatchedAt()?->format(DATE_ATOM),
             'vehicle_plate' => $m->vehiclePlate(),
+            'vehicle_id' => $m->vehicleId(),
             'received_at' => $m->receivedAt()?->format(DATE_ATOM),
             'received_weight_kg' => $m->receivedWeightKg(),
             'weight_divergence_pct' => round($m->weightDivergence() * 100, 2),
