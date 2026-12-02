@@ -66,8 +66,8 @@ object `VehiclePlate`, usado no cadastro e no despacho.
   precisa estar cadastrado antes do primeiro despacho.
 - O tipo que define a emissão é escolhido uma vez, no cadastro, e não a cada
   despacho.
-- O seed de demonstração não cria veículos. O passo a passo do README cadastra
-  o veículo antes do despacho.
+- O seed de demonstração não cria veículos. O [passo a passo](../passo-a-passo.md)
+  cadastra o veículo antes do despacho.
 
 ## Próximos passos
 
