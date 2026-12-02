@@ -1,499 +1,404 @@
-# Rastro Resíduos
+<div align="center">
 
-API de **rastreabilidade de resíduos** baseada no MTR (Manifesto de Transporte
-de Resíduos). Registra cada carga da origem ao destino com uma **trilha de
-auditoria imutável** e estima as **emissões de CO2e do transporte**.
+# ♻️ Rastro Resíduos
 
-Feita em PHP 8.2+, Laravel 12 e MySQL 8.4. O código é um exemplo de como
-estruturar um back-end com regras de negócio isoladas do framework, design
-guiado por testes (TDD), integração contínua e decisões registradas em ADRs.
+**Do gerador ao destino final: cada carga de resíduo rastreada, auditada e
+com a sua pegada de carbono calculada.**
 
-## Sumário
+[![CI](https://github.com/alvaroaxsmith/rastro-residuos/actions/workflows/ci.yml/badge.svg)](https://github.com/alvaroaxsmith/rastro-residuos/actions/workflows/ci.yml)
+![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white)
+![Laravel 12](https://img.shields.io/badge/Laravel-12-FF2D20?logo=laravel&logoColor=white)
+![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-4479A1?logo=mysql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-pronto-2496ED?logo=docker&logoColor=white)
 
-1. [O problema](#o-problema)
-2. [Conceitos do domínio](#conceitos-do-domínio)
-3. [Como rodar](#como-rodar)
-4. [Passo a passo: o primeiro MTR](#passo-a-passo-o-primeiro-mtr)
-5. [Referência da API](#referência-da-api)
-6. [Regras de negócio](#regras-de-negócio)
-7. [Arquitetura](#arquitetura)
-8. [Qualidade](#qualidade)
-9. [Trade-offs e próximos passos](#trade-offs-e-próximos-passos)
+[O que é](#o-que-é) ·
+[Como funciona](#como-funciona) ·
+[Como rodar](#como-rodar) ·
+[Arquitetura](#arquitetura) ·
+[Documentação](#mapa-da-documentação)
 
-## O problema
+</div>
 
-Uma empresa que gera resíduos precisa provar para onde cada carga foi: quem
-transportou, quem recebeu, se o peso bateu e se os parceiros tinham licença.
-Ao mesmo tempo, quer saber quanto CO2e esse transporte emitiu, para o seu
-inventário de gases de efeito estufa. Esta API cobre esse ciclo:
+---
+
+## O que é
+
+Toda empresa que gera resíduos no Brasil responde por eles até o destino
+final. É o que diz a
+[Política Nacional de Resíduos Sólidos](https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/lei/l12305.htm).
+Cada carga que sai da fábrica viaja acompanhada de um documento, o
+[**MTR** (Manifesto de Transporte de Resíduos)](https://mtr.sinir.gov.br/),
+que diz o que está sendo levado, por quem e para onde.
+
+O **Rastro Resíduos** é uma [API](https://developer.mozilla.org/pt-BR/docs/Glossary/API),
+um serviço que outros sistemas consultam pela internet. Ele cuida de três
+coisas:
+
+| | O que faz | Por que importa |
+|---|---|---|
+| 📄 | **Registra o MTR** do começo ao fim: emissão, despacho e recebimento | A empresa prova para onde cada carga foi |
+| 🔒 | **Guarda uma trilha de auditoria** que não pode ser alterada nem apagada | Fiscalização e auditoria confiam no histórico |
+| 🌱 | **Calcula as emissões de CO₂e** do transporte de cada carga | A empresa fecha o seu inventário de gases de efeito estufa |
+
+> [!NOTE]
+> Este é um projeto de portfólio. Ele mostra como organizar um back-end com
+> as regras de negócio separadas do framework, testes escritos antes do código
+> e decisões registradas por escrito. Ainda não se integra ao sistema oficial
+> do governo ([SINIR](https://sinir.gov.br/)).
+
+## Como funciona
+
+Três empresas participam de cada MTR, cada uma com o seu papel:
+
+| Papel | Quem é | O que faz no sistema |
+|---|---|---|
+| 🏭 **Gerador** | A indústria que produz o resíduo | Emite o MTR, pode cancelá-lo e acompanha as emissões |
+| 🚛 **Transportador** | A transportadora que leva a carga | Cadastra a frota e despacha o MTR com um dos seus caminhões |
+| ♻️ **Destinador** | Aterro, recicladora ou incineradora | Recebe a carga e informa o peso que chegou |
+
+Uma carga, do começo ao fim:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor G as 🏭 Gerador
+    actor T as 🚛 Transportador
+    actor D as ♻️ Destinador
+    participant R as Rastro Resíduos
+    G->>R: Emite o MTR: o que vai, quanto pesa, para onde
+    R-->>G: MTR nº 2026-000001, status "emitido"
+    T->>R: Despacha informando a placa do caminhão
+    R-->>T: Status "em transporte" e emissão estimada
+    D->>R: Registra o recebimento e o peso medido
+    R-->>D: Status "recebido" e emissão final, congelada
+    G->>R: Pede o relatório de emissões do mês
+    R-->>G: Total de CO₂e dos MTRs recebidos
+```
+
+### O ciclo de vida do MTR
+
+Um MTR só anda para a frente, e cada passo só pode ser dado pela empresa
+certa. Por baixo, essa regra é uma
+[máquina de estados](https://pt.wikipedia.org/wiki/M%C3%A1quina_de_estados_finitos):
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> emitido: 🏭 gerador emite
+    emitido --> em_transporte: 🚛 transportador despacha
+    em_transporte --> recebido: ♻️ destinador recebe
+    emitido --> cancelado: 🏭 gerador cancela
+    recebido --> [*]
+    cancelado --> [*]
+```
+
+> [!TIP]
+> O sistema avisa a cada empresa o que ela pode fazer agora. Um aplicativo
+> que use a API não precisa repetir essas regras: basta mostrar os botões
+> que a API indicar.
+
+### Como as emissões são calculadas
+
+A conta usa o padrão de mercado para o
+[Escopo 3 do GHG Protocol](https://ghgprotocol.org/corporate-value-chain-scope-3-standard),
+as emissões que acontecem fora da empresa, na sua cadeia de valor:
 
 ```
-gerador ──emite MTR──▶ transportador ──despacha──▶ destinador ──recebe──▶ relatório de emissões
-   │                         │                          │
-   └─────────────── cada passo vira um evento de auditoria ───────────────┘
+emissões (kg CO₂e) = toneladas transportadas × quilômetros × fator do veículo
 ```
 
-## Conceitos do domínio
+O **fator** diz quanto CO₂e um tipo de caminhão emite para levar 1 tonelada
+por 1 km. Os valores vêm da
+[tabela oficial do governo britânico (DEFRA)](https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting),
+a mesma base que o
+[Programa Brasileiro GHG Protocol](https://eaesp.fgv.br/centros/centro-estudos-sustentabilidade/projetos/programa-brasileiro-ghg-protocol)
+usa.
 
-| Termo | O que significa aqui |
+<details>
+<summary><strong>📊 Exemplo: 2 toneladas de papelão viajando 150 km de carreta</strong></summary>
+
+| Momento | Peso usado | Conta | Resultado |
+|---|---|---|---|
+| No despacho, uma **estimativa** | 2.000 kg declarados | 2 t × 150 km × 0,09502 | 28,506 kg CO₂e |
+| No recebimento, o valor **final** | 1.800 kg pesados no destino | 1,8 t × 150 km × 0,09502 | 25,655 kg CO₂e |
+
+Depois do recebimento, o valor **congela**: se a tabela de fatores for
+atualizada no ano seguinte, este MTR continua com 25,655 kg, e os relatórios
+antigos não mudam. A diferença de 10% no peso também fica registrada na
+auditoria, porque passa da tolerância de 5%.
+
+</details>
+
+### O que o sistema garante
+
+- ☣️ **Resíduo perigoso** só viaja com transportador e destinador que tenham
+  licença para isso.
+- 🚫 **Cada empresa só faz o que o seu papel permite.** Quem não participa de
+  um MTR nem fica sabendo que ele existe.
+- 📜 **Nada se apaga.** Cada passo vira um registro permanente, com a empresa
+  e a pessoa que agiu.
+- 🔢 **Número único por ano** (`2026-000001`, `2026-000002`…), sem repetir nem
+  pular, mesmo com centenas de MTRs emitidos ao mesmo tempo.
+- ⚔️ **Duas ações ao mesmo tempo** no mesmo MTR: só a primeira vale, e a
+  outra é avisada.
+- 🚛 **Só caminhões da frota** do transportador podem levar a carga, e cada
+  placa fica ativa em uma frota por vez.
+- ⚖️ **Diferença de peso** acima de 5% entre o declarado e o recebido fica
+  sinalizada.
+- 🪪 **CNPJ validado**, inclusive o
+  [novo CNPJ alfanumérico](https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-alfanumerico).
+
+<details>
+<summary><strong>📖 Glossário</strong></summary>
+
+| Termo | O que significa |
 |---|---|
-| **MTR** | Manifesto de Transporte de Resíduos: o documento que acompanha uma carga. Tem número (`2026-000001`), itens, partes envolvidas e status. |
-| **Gerador** | Empresa que produz o resíduo e emite o MTR. |
-| **Transportador** | Empresa que leva a carga. Informa a placa e o tipo do veículo no despacho. |
-| **Destinador** | Empresa que recebe e trata o resíduo (aterro, reciclagem, incineração). Informa o peso recebido. |
-| **Classe do resíduo** | `I` = perigoso; `IIA` = não perigoso, não inerte; `IIB` = não perigoso, inerte. |
-| **Código IBAMA** | Código da Lista Brasileira de Resíduos, no formato `15 01 01`. O asterisco final (`15 01 10*`) marca resíduo perigoso. |
-| **Licença para perigosos** | Transportador e destinador só podem atuar em MTR com resíduo Classe I se tiverem essa licença. |
-| **Divergência de peso** | Diferença entre o peso declarado na emissão e o peso recebido. Acima da tolerância (5% por padrão), fica sinalizada na auditoria. |
-| **Escopo 3** | Emissões indiretas da cadeia de valor; o transporte terceirizado de resíduos entra aqui. |
-| **Fator de emissão** | kg de CO2 equivalente emitidos ao levar 1 tonelada por 1 km (kg CO2e/t·km). Depende do tipo de veículo e vem de uma fonte com versão e vigência. |
-| **WTT e TTW** | As duas parcelas da emissão: **WTT** (*well-to-tank*) é a produção do combustível; **TTW** (*tank-to-wheel*) é o escapamento. O total soma as duas. |
-| **Tipo de veículo** | `vuc`, `toco`, `truck`, `carreta`, `bitrem` ou `rodotrem`. Define qual fator vale para o MTR. |
+| **MTR** | Manifesto de Transporte de Resíduos: o documento que acompanha uma carga. Tem número, itens, empresas envolvidas e status. Veja o [MTR no SINIR](https://mtr.sinir.gov.br/). |
+| **Classe do resíduo** | `I` = perigoso; `IIA` = não perigoso e não inerte (ex.: papel, orgânicos); `IIB` = não perigoso e inerte (ex.: entulho). |
+| **Código IBAMA** | Código do resíduo na lista brasileira, no formato `15 01 01`. O asterisco no fim (`15 01 10*`) marca resíduo perigoso. |
+| **Licença para perigosos** | Autorização que transportador e destinador precisam ter para atuar em MTR com resíduo Classe I. |
+| **Divergência de peso** | Diferença entre o peso declarado na emissão e o peso medido no recebimento. |
+| **CO₂e** | CO₂ equivalente: todos os gases de efeito estufa convertidos numa unidade só, para poderem ser somados. |
+| **Escopo 3** | Emissões indiretas, que acontecem na cadeia de valor da empresa. O transporte terceirizado de resíduos entra aqui ([GHG Protocol](https://ghgprotocol.org/scope-3-calculation-guidance-2)). |
+| **Fator de emissão** | kg de CO₂e emitidos para levar 1 tonelada por 1 km (kg CO₂e/t·km). Depende do tipo de veículo. |
+| **WTT e TTW** | As duas partes da emissão: **WTT** (*well-to-tank*, do poço ao tanque) é a produção do combustível; **TTW** (*tank-to-wheel*, do tanque à roda) é o escapamento. |
+| **Tipo de veículo** | `vuc`, `toco`, `truck`, `carreta`, `bitrem` ou `rodotrem`. Define o fator usado. |
+| **Placa** | Padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`). |
 
-Um MTR passa por estes status. Cada seta é uma ação, e só a empresa indicada
-pode executá-la:
-
-```
-emitido ──despachar (transportador)──▶ em_transporte ──receber (destinador)──▶ recebido
-   │
-   └──cancelar (gerador)──▶ cancelado        (só enquanto ainda está emitido)
-```
+</details>
 
 ## Como rodar
 
-### Com Docker (recomendado)
+O jeito mais simples é com o [Docker](https://docs.docker.com/get-started/docker-overview/),
+que monta o sistema inteiro (API e banco de dados) com um comando. Não é
+preciso instalar PHP nem MySQL.
 
-Precisa apenas de Docker e `openssl`; não é necessário ter PHP instalado.
+### Antes de começar
+
+| Você precisa de | Para quê | Como conseguir |
+|---|---|---|
+| **Docker Desktop** | Rodar a API e o banco de dados | [Instalar o Docker](https://docs.docker.com/get-started/get-docker/) |
+| **Git** | Baixar o código | [Instalar o Git](https://git-scm.com/book/pt-br/v2) (ou baixe o ZIP pelo botão verde **Code** do GitHub) |
+| **Um terminal** | Digitar os comandos | macOS: [Terminal](https://support.apple.com/pt-br/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac) · Windows: [WSL](https://learn.microsoft.com/pt-br/windows/wsl/install) · Linux: já vem instalado |
+
+> [!IMPORTANT]
+> Os comandos abaixo são para macOS e Linux. No Windows, rode-os dentro do
+> [WSL](https://learn.microsoft.com/pt-br/windows/wsl/install).
+
+### Passo 1: baixe o código
 
 ```bash
-# 1. Crie o .env a partir do exemplo
+git clone https://github.com/alvaroaxsmith/rastro-residuos.git
+cd rastro-residuos
+```
+
+### Passo 2: crie o arquivo de configuração
+
+O `.env` guarda as configurações locais. O segundo comando gera a
+`APP_KEY`, a chave que o Laravel usa para criptografar dados:
+
+```bash
 cp .env.example .env
-
-# 2. Gere a APP_KEY (chave de criptografia do Laravel)
 sed -i.bak "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env && rm .env.bak
+```
 
-# 3. Suba a API e o MySQL
+### Passo 3: suba o sistema
+
+```bash
 docker compose up --build
 ```
 
-A API fica em http://localhost:8000/api e está pronta quando o log mostra
-`Server running on [http://0.0.0.0:8000]`. Antes disso, o container roda as
-migrations, carrega os fatores de emissão e cadastra quatro empresas de
-exemplo (um gerador, um transportador e dois destinadores). Subir de novo não
-duplica esses dados.
+A primeira vez demora alguns minutos, porque o Docker baixa e monta tudo. A
+API está pronta quando o terminal mostra:
 
-Em ambiente local (`APP_ENV=local`), o seed também cria um usuário de
-demonstração para cada papel, todos com a senha `password`:
+```
+Server running on [http://0.0.0.0:8000]
+```
+
+### Passo 4: confira no navegador
+
+Abra http://localhost:8000/api/emission-factors. Se aparecer um texto com os
+fatores de emissão de cada veículo, está funcionando. 🎉
+
+> [!TIP]
+> O sistema já começa com dados de exemplo:
+>
+> - quatro empresas: um gerador, um transportador e dois destinadores;
+> - a tabela de fatores de emissão;
+> - um usuário de demonstração por papel, todos com a senha `password`.
+>
+> Subir de novo não duplica esses dados.
 
 | E-mail | Empresa | Papel |
 |---|---|---|
-| `gerador@exemplo.test` | Indústria Exemplo S.A. | gerador |
-| `transportador@exemplo.test` | Transportes Rota Verde Ltda | transportador |
-| `destinador@exemplo.test` | Central de Tratamento Ambiental | destinador |
+| `gerador@exemplo.test` | Indústria Exemplo S.A. | 🏭 gerador |
+| `transportador@exemplo.test` | Transportes Rota Verde Ltda | 🚛 transportador |
+| `destinador@exemplo.test` | Central de Tratamento Ambiental | ♻️ destinador |
 
-Para parar: `docker compose down`. Para parar **e apagar o banco**:
-`docker compose down -v`.
+### Próximo passo: o primeiro MTR
 
-### Sem Docker
+👉 Siga o **[Passo a passo](docs/passo-a-passo.md)** para emitir, despachar e
+receber um MTR de verdade, e ver as emissões calculadas no fim.
 
-Precisa de PHP 8.2+, Composer e MySQL (ou SQLite).
+<details>
+<summary><strong>⏹️ Como parar o sistema</strong></summary>
 
-```bash
-composer install
-cp .env.example .env && php artisan key:generate
-# Ajuste DB_* no .env para o seu MySQL, ou use DB_CONNECTION=sqlite
-php artisan migrate --seed
-php artisan serve
-```
+| Comando | O que faz |
+|---|---|
+| `Ctrl + C` no terminal | Para a API |
+| `docker compose down` | Desliga tudo e mantém o banco de dados |
+| `docker compose down -v` | Desliga tudo e **apaga o banco**; na próxima subida, começa do zero |
 
-### Cadastrar uma empresa
+</details>
 
-Empresas e usuários não são criados pela API: o operador da plataforma cadastra
-cada empresa com o seu primeiro usuário. A senha é gerada e mostrada uma única
-vez:
+<a name="cadastrar-uma-empresa-de-verdade"></a>
+<details>
+<summary><strong>🏢 Cadastrar uma empresa de verdade</strong></summary>
+
+A API não cria empresas nem usuários: quem cadastra é o operador da
+plataforma, uma empresa por vez, com o seu primeiro usuário. A senha é gerada
+e mostrada uma única vez:
 
 ```bash
 docker compose exec app php artisan rastro:onboard-company \
   "Recicla Tudo Ltda" 45.723.174/0001-10 destinador admin@recicla.example --hazardous-license
 ```
 
-O papel aceita `gerador`, `transportador` ou `destinador`. Sem Docker, rode
-`php artisan rastro:onboard-company` direto.
+O papel aceita `gerador`, `transportador` ou `destinador`. A opção
+`--hazardous-license` indica que a empresa tem licença para resíduos
+perigosos.
 
-## Passo a passo: o primeiro MTR
+</details>
 
-Com a API rodando, siga o ciclo completo de um MTR. Cada empresa age com o
-próprio login, no seu papel: o gerador emite, o transportador despacha e o
-destinador recebe. Os comandos usam `curl` e [`jq`](https://jqlang.org) para
-guardar os tokens e os IDs em variáveis.
+<details>
+<summary><strong>💻 Rodar sem Docker</strong></summary>
 
-**1. Faça login** com os três usuários de demonstração. Cada token vale 30
-dias e vai no header `Authorization` de toda chamada:
+Veja o [Guia de desenvolvimento](docs/desenvolvimento.md#rodar-sem-docker).
 
-```bash
-API=http://localhost:8000/api
-token() {
-  curl -s -X POST "$API/auth/tokens" -H 'Content-Type: application/json' \
-    -d "{\"email\": \"$1\", \"password\": \"password\", \"device_name\": \"readme\"}" | jq -r '.token'
-}
-GERADOR="Authorization: Bearer $(token gerador@exemplo.test)"
-TRANSPORTADOR="Authorization: Bearer $(token transportador@exemplo.test)"
-DESTINADOR="Authorization: Bearer $(token destinador@exemplo.test)"
-curl -s -H "$TRANSPORTADOR" "$API/me" | jq -c '.data | {email, company: .company.name, role: .company.role}'
-```
-
-```json
-{"email":"transportador@exemplo.test","company":"Transportes Rota Verde Ltda","role":"transportador"}
-```
-
-**2. Escolha as empresas do MTR.** O gerador é a empresa do token, então só
-falta escolher o transportador e o destinador no diretório de empresas, pelo
-CNPJ das empresas que o seed cadastrou:
-
-```bash
-TRANSPORTADOR_ID=$(curl -s -H "$GERADOR" "$API/partners?role=transportador" | jq -r '.data[] | select(.cnpj == "11.444.777/0001-61") | .id')
-DESTINADOR_ID=$(curl -s -H "$GERADOR" "$API/partners?role=destinador" | jq -r '.data[] | select(.cnpj == "12.345.678/0001-95") | .id')
-```
-
-**3. Emita o MTR** como gerador, com 2.000 kg de embalagens de papel
-(Classe IIA) que vão viajar 150 km:
-
-```bash
-MTR=$(curl -s -H "$GERADOR" -X POST "$API/manifests" \
-  -H 'Content-Type: application/json' \
-  -d "{
-    \"transporter_id\": \"$TRANSPORTADOR_ID\",
-    \"receiver_id\": \"$DESTINADOR_ID\",
-    \"distance_km\": 150,
-    \"items\": [{\"ibama_code\": \"15 01 01\", \"description\": \"Embalagens de papel e cartão\", \"class\": \"IIA\", \"quantity_kg\": 2000}]
-  }" | jq -r '.data.id')
-```
-
-A resposta (`201`) traz o MTR com `"status": "emitido"`, um número
-sequencial por ano (`"2026-000001"`) e `"transport_emissions": null`: ainda
-não há veículo, então não há como estimar as emissões.
-
-O campo `available_actions` diz o que a empresa que consulta pode fazer
-agora. Para o gerador, só cancelar; para o transportador, despachar:
-
-```bash
-curl -s -H "$GERADOR" "$API/manifests/$MTR" | jq -c '.data.available_actions'
-curl -s -H "$TRANSPORTADOR" "$API/manifests/$MTR" | jq -c '.data.available_actions'
-```
-
-```json
-["cancel"]
-["dispatch"]
-```
-
-**4. Veja os fatores de emissão** de cada tipo de veículo. É o único endpoint
-público, sem token. Uma carreta emite por tonelada-quilômetro bem menos que um
-VUC:
-
-```bash
-curl -s "$API/emission-factors" \
-  | jq -c '.data[] | {vehicle_type, wtt_kg_co2e_per_tkm, ttw_kg_co2e_per_tkm, source, source_version}'
-```
-
-```json
-{"vehicle_type":"vuc","wtt_kg_co2e_per_tkm":0.12296,"ttw_kg_co2e_per_tkm":0.52761,"source":"DEFRA","source_version":"2025"}
-{"vehicle_type":"toco","wtt_kg_co2e_per_tkm":0.09246,"ttw_kg_co2e_per_tkm":0.36362,"source":"DEFRA","source_version":"2025"}
-…
-{"vehicle_type":"carreta","wtt_kg_co2e_per_tkm":0.01799,"ttw_kg_co2e_per_tkm":0.07703,"source":"DEFRA","source_version":"2025"}
-…
-```
-
-**5. Cadastre o veículo** como transportador. O despacho só aceita veículos
-da frota do transportador do MTR, e é o tipo cadastrado que define o fator de
-emissão. A placa pode estar no padrão antigo (`ABC1234`) ou no Mercosul
-(`BRA2E19`):
-
-```bash
-curl -s -H "$TRANSPORTADOR" -X POST "$API/vehicles" \
-  -H 'Content-Type: application/json' \
-  -d '{"vehicle_plate": "BRA2E19", "vehicle_type": "carreta"}' \
-  | jq -c '.data | {vehicle_plate, vehicle_type, fuel}'
-```
-
-```json
-{"vehicle_plate":"BRA2E19","vehicle_type":"carreta","fuel":"diesel"}
-```
-
-O combustível é `diesel` por padrão, o único com fator de emissão hoje. Uma
-placa só pode estar ativa em uma frota: para trocar o veículo de
-transportadora, a antiga o desativa com `DELETE /api/vehicles/{id}`.
-
-**6. Despache** como transportador, informando só a placa. O MTR guarda o
-veículo e o fator vigente hoje para o tipo dele, e a API passa a mostrar uma
-estimativa com o peso declarado:
-
-```bash
-curl -s -H "$TRANSPORTADOR" -X POST "$API/manifests/$MTR/dispatch" \
-  -H 'Content-Type: application/json' \
-  -d '{"vehicle_plate": "BRA2E19"}' \
-  | jq -c '.data | {status, emissions: .transport_emissions | {status, kg_co2e}}'
-```
-
-```json
-{"status":"em_transporte","emissions":{"status":"estimada","kg_co2e":28.506}}
-```
-
-São 2 t × 150 km = 300 t·km, vezes (0,01799 + 0,07703).
-
-**7. Registre o recebimento** como destinador. Ele pesou 1.800 kg, 10% a menos que o
-declarado:
-
-```bash
-curl -s -H "$DESTINADOR" -X POST "$API/manifests/$MTR/receive" \
-  -H 'Content-Type: application/json' \
-  -d '{"received_weight_kg": 1800}' \
-  | jq -c '.data | {status, weight_divergence_pct, emissions: .transport_emissions | {status, kg_co2e, wtt_kg_co2e, ttw_kg_co2e}}'
-```
-
-```json
-{"status":"recebido","weight_divergence_pct":10,"emissions":{"status":"final","kg_co2e":25.655,"wtt_kg_co2e":4.857,"ttw_kg_co2e":20.798}}
-```
-
-No recebimento, as emissões são recalculadas com o peso recebido
-(1,8 t × 150 km = 270 t·km) e **congeladas**: se a tabela de fatores mudar
-depois, este MTR continua com 25,655 kg CO2e.
-
-**8. Consulte a trilha de auditoria.** Qualquer uma das três empresas pode ver.
-Cada passo virou um evento: o despacho registra o fator usado, o recebimento
-registra as emissões, e a divergência acima de 5% ficou sinalizada. Cada evento
-traz também `actor`, com a empresa e o usuário que agiram:
-
-```bash
-curl -s -H "$GERADOR" "$API/manifests/$MTR/history" | jq -c '.data[] | {type, payload}'
-```
-
-```json
-{"type":"manifesto.emitido","payload":{"numero":"2026-000001","peso_total_kg":2000,"contem_perigosos":false}}
-{"type":"manifesto.despachado","payload":{"fator":{"fonte":"DEFRA","versao":"2025","referencia":"HGV (all diesel) · Articulated (>33t) · Average laden","ttw_kg_co2e_por_tkm":0.07703,"wtt_kg_co2e_por_tkm":0.01799},"placa":"BRA2E19","tipo_veiculo":"carreta"}}
-{"type":"manifesto.recebido","payload":{"emissoes":{"ttw_kg_co2e":20.798,"wtt_kg_co2e":4.857,"total_kg_co2e":25.655},"peso_recebido_kg":1800,"divergencia_percentual":10,"divergencia_acima_do_limite":true}}
-```
-
-**9. Gere o relatório de emissões** do mês corrente. O relatório é do gerador e
-cobre só os MTRs dele recebidos no período, com os valores congelados. As datas da API estão em UTC,
-por isso o `date -u`:
-
-```bash
-curl -s -H "$GERADOR" "$API/reports/emissions?from=$(date -u +%Y-%m-01)&to=$(date -u +%F)" | jq -c '.data'
-```
-
-```json
-[{"generator_id":"…","generator":"Indústria Exemplo S.A.","manifests":1,"weight_kg":1800,"kg_co2e":25.655,"wtt_kg_co2e":4.857,"ttw_kg_co2e":20.798}]
-```
-
-**10. Veja uma regra barrando uma ação.** Um MTR já recebido não pode ser
-cancelado:
-
-```bash
-curl -s -H "$GERADOR" -X POST "$API/manifests/$MTR/cancel" \
-  -H 'Content-Type: application/json' \
-  -d '{"reason": "Carga enviada por engano"}'
-# 409 {"message":"Não é possível mudar o MTR de 'recebido' para 'cancelado'."}
-```
-
-**11. Veja o isolamento.** Cada ação é só do papel certo: o transportador não
-pode registrar o recebimento (`403`), e uma empresa que não participa do MTR
-nem sabe que ele existe (`404`):
-
-```bash
-curl -s -H "$TRANSPORTADOR" -X POST "$API/manifests/$MTR/receive" \
-  -H 'Content-Type: application/json' -d '{"received_weight_kg": 1800}'
-# 403 {"message":"Só o destinador do MTR pode registrar o recebimento."}
-```
-
-## Referência da API
-
-Toda chamada leva `Authorization: Bearer <token>`, exceto o login e
-`GET /api/emission-factors`. A API sempre responde em JSON.
-
-Cada empresa só vê os MTRs de que participa (como gerador, transportador ou
-destinador), e cada ação é só do papel indicado na tabela.
-
-| Método | Rota | Corpo | O que faz |
-|---|---|---|---|
-| `POST` | `/api/auth/tokens` | `email`, `password`, `device_name` | Login: devolve `token` e `expires_at` (público, 5 tentativas por minuto) |
-| `DELETE` | `/api/auth/tokens/current` | | Logout: revoga o token usado na chamada |
-| `GET` | `/api/me` | | Usuário autenticado e a sua empresa |
-| `PUT` | `/api/me/password` | `current_password`, `password`, `password_confirmation` | Troca a senha (mín. 12 caracteres) e revoga os outros tokens |
-| `GET` | `/api/partners?role=transportador` | | Diretório de empresas (filtro por papel opcional) |
-| `GET` | `/api/partners/{id}` | | Consulta uma empresa |
-| `POST` | `/api/manifests` | `transporter_id`, `receiver_id`, `distance_km`, `items[]` | Emite um MTR (só gerador; o gerador é a empresa do token) |
-| `GET` | `/api/manifests/{id}` | | Consulta um MTR, com as emissões (estimadas ou finais) |
-| `POST` | `/api/manifests/{id}/dispatch` | `vehicle_plate` | Despacha com um veículo ativo da frota e congela o fator do tipo dele (só o transportador do MTR) |
-| `POST` | `/api/manifests/{id}/receive` | `received_weight_kg` | Registra o recebimento (só o destinador do MTR) |
-| `POST` | `/api/manifests/{id}/cancel` | `reason` (mín. 10 caracteres) | Cancela, enquanto emitido (só o gerador do MTR) |
-| `GET` | `/api/manifests/{id}/history` | | Trilha de auditoria, com a empresa e o usuário de cada evento |
-| `GET` | `/api/reports/emissions?from=AAAA-MM-DD&to=AAAA-MM-DD` | | Emissões dos MTRs do gerador no período (WTT, TTW e total); só gerador |
-| `GET` | `/api/emission-factors?at=AAAA-MM-DD` | | Fatores vigentes hoje, ou na data de `at` (público) |
-| `GET` | `/api/vehicles` | | Veículos ativos da própria frota (só transportador) |
-| `POST` | `/api/vehicles` | `vehicle_plate`, `vehicle_type`, `fuel` (opcional, `diesel`) | Cadastra um veículo na própria frota (só transportador) |
-| `DELETE` | `/api/vehicles/{id}` | | Desativa um veículo da própria frota e libera a placa (`204`) |
-
-Cada item de `items[]` tem `ibama_code`, `description`, `class` (`I`, `IIA`
-ou `IIB`) e `quantity_kg`. O campo `role` aceita `gerador`, `transportador`
-ou `destinador`. O campo `vehicle_type` aceita `vuc`, `toco`, `truck`,
-`carreta`, `bitrem` ou `rodotrem`.
-
-No MTR, `transport_emissions` é `null` enquanto ele está emitido. Depois do
-despacho, traz `status` (`estimada` em transporte, `final` depois do
-recebimento), `kg_co2e`, `wtt_kg_co2e`, `ttw_kg_co2e` e o `factor` usado, com
-fonte, versão e vigência.
-
-`available_actions` lista as ações que a empresa autenticada pode executar no
-status atual (`dispatch`, `receive` ou `cancel`). Use-o para decidir quais
-botões mostrar, em vez de repetir as regras do ciclo de vida no cliente.
-
-### Erros
-
-| Status | Quando | Corpo |
-|---|---|---|
-| `422` | Formato inválido (campo faltando, tipo errado) | `{"message": "…", "errors": {"campo": ["…"]}}` |
-| `422` | Regra de negócio violada (CNPJ inválido, resíduo perigoso sem licença, placa fora da frota ativa do transportador, nenhum fator vigente para o veículo…) | `{"message": "…"}` |
-| `409` | Transição de status inválida (ex.: cancelar um MTR recebido), o MTR mudou por outra ação enquanto esta era processada, ou a placa já está ativa em uma frota | `{"message": "…"}` |
-| `404` | MTR inexistente ou de que a empresa não participa; empresa inexistente | `{"message": "…"}` |
-| `403` | O papel da empresa não permite a ação (ex.: o gerador tentando despachar, ou um transportador pedindo o relatório) | `{"message": "…"}` |
-| `401` | Sem token, ou token inválido ou expirado | `{"message": "Não autenticado."}` |
-| `429` | Mais de 5 tentativas de login por minuto | `{"message": "…"}` |
-
-Numa ação sobre o MTR, as verificações seguem esta ordem, e a primeira que
-falha define a resposta: quem age (`403`), depois o status atual (`409`),
-depois os dados enviados (`422`). Cancelar um MTR já recebido responde `409`
-mesmo com o motivo vazio, porque a ação é impossível de qualquer forma.
-
-### Configuração
-
-| Variável | Padrão | Efeito |
-|---|---|---|
-| `ESG_WEIGHT_TOLERANCE` | `0.05` | Divergência de peso aceita (5%) antes de sinalizar na auditoria. |
-| `SANCTUM_TOKEN_EXPIRATION` | `43200` | Validade dos tokens, em minutos (30 dias). |
-
-### Fatores de emissão
-
-Os fatores ficam em [`database/data/emission-factors.csv`](database/data/emission-factors.csv)
-e são carregados pelo `EmissionFactorSeeder`. São dados de referência: sem
-eles nenhum MTR pode ser despachado. Por isso, todo deploy precisa rodar
-`php artisan db:seed --class=EmissionFactorSeeder`, que é idempotente.
-
-Os valores vêm do DEFRA 2025 (caminhão a diesel, carga média), a mesma base
-que a ferramenta do Programa Brasileiro GHG Protocol usa. A escolha da fonte,
-o mapeamento dos tipos de veículo e as limitações estão no
-[ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md). Para atualizar a
-fonte, acrescente linhas novas ao CSV com outro `source_version` e
-`valid_from`. Nunca edite as linhas existentes.
-
-Contém informação do setor público licenciada sob a
-[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-
-## Regras de negócio
-
-Todas ficam no domínio (`app/Domain`), cobertas por testes unitários.
-
-| Regra | Onde |
-|---|---|
-| CNPJ válido, **inclusive o alfanumérico** (válido a partir de jul/2026) | [`Cnpj`](app/Domain/Partner/Cnpj.php) |
-| Cada empresa só atua no papel cadastrado | [`Partner`](app/Domain/Partner/Partner.php) |
-| Resíduo Classe I exige transportador **e** destinador licenciados | [`Manifest::issue`](app/Domain/Manifest/Manifest.php) |
-| Código IBAMA com `*` (perigoso) precisa ser Classe I | [`WasteItem`](app/Domain/Manifest/WasteItem.php) |
-| Só as transições do diagrama de status são permitidas, cada uma pelo seu papel | [`ManifestTransition`](app/Domain/Manifest/ManifestTransition.php) |
-| Número do MTR sequencial por ano, sem repetição nem buraco, mesmo com emissões simultâneas | [`EloquentManifestRepository::reserveNumber`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php), [`IssueManifest`](app/Application/Manifest/IssueManifest.php) |
-| Duas ações simultâneas no mesmo MTR: só a primeira vale, a outra recebe `409` | [`EloquentManifestRepository::save`](app/Infrastructure/Persistence/Eloquent/EloquentManifestRepository.php) |
-| Datas coerentes (não recebe antes de despachar); se uma regra falha, o status não muda | [`Manifest`](app/Domain/Manifest/Manifest.php) |
-| Placa no padrão antigo (`ABC1234`) ou Mercosul (`BRA2E19`) | [`VehiclePlate`](app/Domain/Vehicle/VehiclePlate.php) |
-| Só transportador cadastra veículo; uma placa só fica ativa em uma frota | [`Vehicle`](app/Domain/Vehicle/Vehicle.php), [`EloquentVehicleRepository`](app/Infrastructure/Persistence/Eloquent/EloquentVehicleRepository.php) |
-| O despacho só aceita veículo ativo da frota do transportador do MTR, e o tipo cadastrado define o fator | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php), [`DispatchManifest`](app/Application/Manifest/DispatchManifest.php) |
-| Divergência de peso acima da tolerância é sinalizada na auditoria | [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
-| O despacho congela o fator vigente para o tipo de veículo; sem fator vigente, o despacho é recusado | [`Manifest::dispatch`](app/Domain/Manifest/Manifest.php), [`DispatchManifest`](app/Application/Manifest/DispatchManifest.php) |
-| Emissões = toneladas × km × (WTT + TTW), congeladas no recebimento com o peso recebido | [`EmissionFactor`](app/Domain/Emission/EmissionFactor.php), [`Manifest::receive`](app/Domain/Manifest/Manifest.php) |
-| Cada ação só pelo papel da empresa no MTR; quem não participa não vê o MTR | [`Manifest`](app/Domain/Manifest/Manifest.php), [`VisibleManifests`](app/Application/Manifest/VisibleManifests.php) |
-| Eventos de auditoria e fatores de emissão não podem ser alterados nem apagados | [`ManifestEventModel`](app/Infrastructure/Persistence/Eloquent/Models/ManifestEventModel.php), [`EmissionFactorModel`](app/Infrastructure/Persistence/Eloquent/Models/EmissionFactorModel.php) |
+</details>
 
 ## Arquitetura
 
-```
-app/
-├── Domain/          PHP puro: entidades, value objects, enums, interfaces
-│   ├── Partner/     Partner, Cnpj, PartnerRole, PartnerRepository
-│   ├── Manifest/    Manifest (agregado), ManifestStatus, ManifestTransition,
-│   │                Dispatch, Receipt, WasteItem, eventos
-│   ├── Vehicle/     Vehicle, VehiclePlate, VehicleRepository
-│   └── Emission/    EmissionFactor, TransportEmissions, VehicleType, EmissionFactorRepository
-├── Application/     Casos de uso: RegisterPartner, IssueManifest, DispatchManifest,
-│                    ReceiveManifest, CancelManifest, EmissionsByGenerator,
-│                    RegisterVehicle, ListFleet, DeactivateVehicle
-├── Infrastructure/  Eloquent (repositórios e modelos), relógio, gerador de UUID
-├── Http/            Controllers finos, FormRequests, Resources
-└── Console/         Comando de onboarding de empresas
-```
+O código segue a
+[Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html):
+as regras de negócio ficam no centro, isoladas de banco de dados, framework e
+internet. Funciona como um cartório:
 
-As dependências apontam para dentro: o domínio não conhece o Laravel. Uma
-requisição percorre as camadas assim:
-
-```
-HTTP → FormRequest (valida o formato) → Controller → caso de uso (Application)
-     → entidades e regras (Domain) → repositório (Infrastructure) → MySQL
+```mermaid
+flowchart LR
+    C(["📱 Aplicativo<br/>ou sistema cliente"])
+    subgraph API ["Rastro Resíduos"]
+        direction LR
+        H["🚪 Http<br/><i>o balcão</i>"]
+        A["📋 Application<br/><i>o escrevente</i>"]
+        D["⚖️ Domain<br/><i>o regulamento</i>"]
+        I["🗄️ Infrastructure<br/><i>o arquivo</i>"]
+    end
+    DB[("MySQL")]
+    C -->|pedido| H --> A --> D
+    A --> I --> DB
+    I -.->|segue as regras de| D
 ```
 
-Para entender o código, comece por [`Manifest`](app/Domain/Manifest/Manifest.php)
-e pelos testes em [`tests/Unit/Domain`](tests/Unit/Domain).
+| Camada | No cartório | No código |
+|---|---|---|
+| ⚖️ **Domain** | O regulamento: o que pode e o que não pode | As regras do MTR, das empresas, dos veículos e das emissões, em [PHP](https://www.php.net/) puro, sem depender de nada externo |
+| 📋 **Application** | O escrevente, que segue o roteiro de cada pedido | Um caso de uso por ação: emitir, despachar, receber, cancelar… |
+| 🚪 **Http** | O balcão, que confere se o formulário está preenchido | Recebe a chamada, valida o formato e devolve a resposta em [JSON](https://developer.mozilla.org/pt-BR/docs/Glossary/JSON) |
+| 🗄️ **Infrastructure** | O arquivo onde tudo fica guardado | Banco de dados [MySQL](https://dev.mysql.com/doc/refman/8.4/en/), relógio e geração de IDs |
 
-As decisões e os seus trade-offs estão registrados em ADRs:
+> [!TIP]
+> **Por que separar assim?** O regulamento não muda porque o cartório trocou
+> de armário. Dá para trocar o banco de dados, o framework ou a forma de
+> acesso sem reescrever as regras. E as regras podem ser testadas sozinhas, em
+> milissegundos.
 
-- [ADR 0001](docs/adr/0001-clean-architecture.md): domínio isolado do Laravel
-- [ADR 0002](docs/adr/0002-trilha-de-auditoria.md): trilha de auditoria append-only
-- [ADR 0003](docs/adr/0003-convencoes-de-codigo.md): convenções de código (nomes, `final`/`readonly`, casos de uso, FormRequests, rotas)
-- [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md): fatores de emissão versionados (fonte, tipos de veículo, congelamento)
-- [ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md): autenticação com Sanctum e isolamento por participação no MTR
-- [ADR 0006](docs/adr/0006-ciclo-de-vida-do-mtr.md): ciclo de vida do MTR como máquina de estados, com travamento otimista
-- [ADR 0007](docs/adr/0007-cadastro-de-veiculos.md): cadastro de veículos por transportador e despacho pela placa
+### Tecnologias
 
-## Qualidade
+| Peça | Tecnologia | Para quê |
+|---|---|---|
+| Linguagem | [PHP 8.3](https://www.php.net/) | O código do sistema |
+| Framework | [Laravel 12](https://laravel.com/docs/12.x) | Rotas, banco de dados e validação: a parte de entrega |
+| Login | [Laravel Sanctum](https://laravel.com/docs/12.x/sanctum) | Tokens de acesso para cada usuário |
+| Banco de dados | [MySQL 8.4](https://dev.mysql.com/doc/refman/8.4/en/) | Onde os MTRs e a auditoria ficam guardados |
+| Ambiente | [Docker Compose](https://docs.docker.com/compose/) | Sobe tudo com um comando |
+| Qualidade | [PHPUnit](https://phpunit.de/documentation.html), [Pint](https://laravel.com/docs/12.x/pint), [Larastan](https://github.com/larastan/larastan) | Testes, estilo e análise estática |
+| Automação | [GitHub Actions](https://docs.github.com/pt/actions/about-github-actions/understanding-github-actions) | Roda todas as verificações a cada mudança |
 
-```bash
-composer test     # testes unitários (domínio puro) e de feature (HTTP + banco)
-composer lint     # estilo com Laravel Pint (composer fix corrige)
-composer analyse  # análise estática com Larastan (PHPStan nível 6)
-```
+### Como o projeto é construído
 
-Localmente, os testes usam SQLite em memória. Para rodá-los pelo Docker, sem
-PHP local:
+- 🧪 **Testes primeiro**
+  ([TDD](https://martinfowler.com/bliki/TestDrivenDevelopment.html)): cada
+  regra nasce de um teste que falha, escrito em português, como
+  `placa_ativa_em_qualquer_frota_nao_pode_ser_cadastrada_de_novo`.
+- 🤖 **Integração contínua**
+  ([CI](https://martinfowler.com/articles/continuousIntegration.html)): cada
+  mudança passa por estilo, análise estática e testes contra um MySQL real
+  antes de entrar.
+- 📝 **Decisões por escrito**: cada escolha importante vira um
+  [ADR](https://adr.github.io/) (Architecture Decision Record), com o
+  contexto, as opções consideradas e as consequências.
 
-```bash
-docker compose run --rm --no-deps -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: app vendor/bin/phpunit
-```
+<details>
+<summary><strong>🗂️ As decisões registradas (ADRs)</strong></summary>
 
-As variáveis `DB_*` mantêm os testes fora do MySQL de desenvolvimento, que
-seria apagado a cada execução.
+| ADR | Decisão |
+|---|---|
+| [0001](docs/adr/0001-clean-architecture.md) | Domínio isolado do Laravel |
+| [0002](docs/adr/0002-trilha-de-auditoria.md) | Trilha de auditoria que só aceita registros novos |
+| [0003](docs/adr/0003-convencoes-de-codigo.md) | Convenções de código: nomes, classes, casos de uso, rotas |
+| [0004](docs/adr/0004-fatores-de-emissao-versionados.md) | Fatores de emissão versionados: fonte, tipos de veículo, congelamento |
+| [0005](docs/adr/0005-autenticacao-e-isolamento.md) | Login com Sanctum e isolamento por participação no MTR |
+| [0006](docs/adr/0006-ciclo-de-vida-do-mtr.md) | Ciclo de vida do MTR como máquina de estados, com travamento otimista |
+| [0007](docs/adr/0007-cadastro-de-veiculos.md) | Cadastro de veículos por transportador e despacho pela placa |
 
-No CI (GitHub Actions), cada pull request passa por estilo, análise estática e
-testes contra um MySQL 8.4 real.
+</details>
 
-## Trade-offs e próximos passos
+## Mapa da documentação
 
-- **Fatores de emissão** vêm do DEFRA 2025, do Reino Unido, porque não há
-  fonte brasileira oficial por tipo de veículo. Não há correção para o
-  biodiesel brasileiro (B15), e bitrem e rodotrem usam o fator da carreta, o
-  que os superestima (ver [ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md)).
-- **Veículos**: o cadastro não guarda RNTRC (registro da ANTT) nem a aptidão
-  para transportar resíduos perigosos (CIPP/CIV), e um MTR com resíduo Classe I
-  ainda pode sair em qualquer veículo da frota
-  (ver [ADR 0007](docs/adr/0007-cadastro-de-veiculos.md)).
-- **Relatórios por papel**: só o gerador tem relatório de emissões; transportador
-  e destinador recebem `403`.
-- **Vínculos e papéis**: hoje cada usuário é de uma única empresa e cada CNPJ
-  tem um papel. Consultorias que atendem várias empresas, convites e
+| Documento | Para quem | O que tem |
+|---|---|---|
+| [Passo a passo](docs/passo-a-passo.md) | Quem quer ver o sistema funcionando | O ciclo completo de um MTR, comando por comando, com as respostas esperadas |
+| [Referência da API](docs/referencia-da-api.md) | Quem vai integrar um sistema | Todos os endpoints, campos, erros e configurações |
+| [Guia de desenvolvimento](docs/desenvolvimento.md) | Quem vai mexer no código | Testes, estrutura de pastas, onde fica cada regra e como contribuir |
+| [ADRs](docs/adr) | Quem quer entender o porquê | As decisões de arquitetura e os seus trade-offs |
+| [CLAUDE.md](CLAUDE.md) | Agentes de IA | As convenções que o assistente de código deve seguir |
+
+## Limitações e próximos passos
+
+<details>
+<summary><strong>O que ainda não está coberto</strong></summary>
+
+- **Fatores de emissão**: vêm do DEFRA, do Reino Unido, porque não há fonte
+  brasileira oficial por tipo de veículo. Não há correção para o biodiesel
+  brasileiro (B15), e bitrem e rodotrem usam o fator da carreta, o que
+  superestima as emissões deles
+  ([ADR 0004](docs/adr/0004-fatores-de-emissao-versionados.md)).
+- **Veículos**: o cadastro não guarda o RNTRC (registro da ANTT) nem a
+  aptidão para transportar resíduos perigosos (CIPP/CIV). Por isso, um MTR
+  com resíduo Classe I ainda pode sair em qualquer veículo da frota
+  ([ADR 0007](docs/adr/0007-cadastro-de-veiculos.md)).
+- **Relatórios**: só o gerador tem relatório de emissões.
+- **Vínculos**: cada usuário pertence a uma única empresa, e cada CNPJ tem um
+  único papel. Consultorias que atendem várias empresas, convites e
   verificação de posse do CNPJ ficam para depois
-  (ver [ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md)).
-- **Integração com órgãos ambientais** (SINIR, sistemas estaduais): publicar
-  os eventos via outbox + fila para enviar de forma assíncrona e com retry.
-- **Front-end**: painel em Angular consumindo esta API.
+  ([ADR 0005](docs/adr/0005-autenticacao-e-isolamento.md)).
+
+</details>
+
+<details>
+<summary><strong>O que vem depois</strong></summary>
+
+- **Integração com órgãos ambientais** ([SINIR](https://sinir.gov.br/) e
+  sistemas estaduais): enviar os eventos de forma assíncrona, com nova
+  tentativa em caso de falha.
+- **Painel web** em Angular, consumindo esta API.
+
+</details>
 
 ## Uso de IA no desenvolvimento
 
-O projeto foi desenvolvido com apoio de assistente de IA (Claude Code). O
-[`CLAUDE.md`](CLAUDE.md) registra as convenções que o agente deve seguir
-(domínio sem framework, TDD, testes em português). Toda sugestão passou por
+O projeto foi desenvolvido com apoio de um assistente de IA (Claude Code). O
+[`CLAUDE.md`](CLAUDE.md) registra as convenções que o agente deve seguir:
+domínio sem framework, TDD e testes em português. Toda sugestão passou por
 revisão e pelos testes antes de entrar no código.
